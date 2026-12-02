@@ -154,6 +154,9 @@ h1,h2,h3{font-family:var(--display);font-weight:600;margin:0;text-wrap:balance;l
 .wr.dv .ww{color:var(--blue);font-size:.85em}
 .wr .rc.ok{color:var(--good);background:var(--good-soft)} .wr .rc.no{color:var(--bad);background:var(--bad-soft)} .wr .rc.fix{color:var(--ink);background:var(--sun-soft)}
 .wr.dv .rl{color:var(--ink-soft)}
+.ptitle{font-weight:800;margin-top:6px}
+.wr .pcr{cursor:pointer;outline:1.5px dashed var(--line);outline-offset:-4px}
+.wr .pcr.act{box-shadow:inset 0 0 0 2px var(--blue);border-radius:4px}
 .dline{font-size:clamp(1.2rem,3vw,1.6rem)} .dl{color:var(--ink-soft);font-size:.8em}
 .fld.fix{border-color:var(--sun);background:var(--sun-soft)}
 .wrhelp{font-size:.9rem;color:var(--ink-soft);font-weight:700;text-align:center}
@@ -541,7 +544,7 @@ TOPICS.push(
   { id: 'h-minus', kapitel: 'hue-rechnen', neu: HUE, title: 'Schriftlich subtrahieren', bsp: '7 240 − 3 865', count: 6, make: Gen.written({ op: '-', len: [3, 4] }) },
   { id: 'h-ziffern', kapitel: 'hue-rechnen', neu: HUE, title: 'Fehlende Ziffern', bsp: '4☐72 + 2365 = 6837', count: 6, make: Gen.ziffern() },
   { id: 'h-mal', kapitel: 'hue-rechnen', neu: HUE, title: 'Schriftlich multiplizieren', bsp: '368 · 4', count: 6, make: Gen.written({ op: '·', a: [102, 999], b: [2, 9], max: 9999 }) },
-  { id: 'h-durch', kapitel: 'hue-rechnen', neu: HUE, title: 'Schriftlich dividieren', bsp: '826 : 4 = 206, darunter 02, 26, 2 R', count: 5, make: () => { const d = rnd(2, 9); let a; do { a = rnd(100, 999); } while (a < d * 12); return { kind: 'div', a, d, ueber: true, probe: true }; } },
+  { id: 'h-durch', kapitel: 'hue-rechnen', neu: HUE, title: 'Schriftlich dividieren', bsp: '826 : 4 = 206, darunter 02, 26, 2 R', count: 5, make: () => { const d = rnd(2, 9); let a; do { a = rnd(100, 999); } while (a < d * 12); return { kind: 'div', a, d, probe: true }; } },
   { id: 'h-zehner', kapitel: 'hue-rechnen', neu: HUE, title: 'Mit Zehnerzahlen', bsp: '40 · 3,  540 : 90', count: 10, make: Gen.zehnerzahlen() },
   { id: 'h-faktor', kapitel: 'hue-rechnen', neu: HUE, title: 'Fehlender Faktor', bsp: '7 · ☐ = 63', count: 10, make: Gen.faktor() },
   { id: 'h-rest', kapitel: 'hue-rechnen', neu: HUE, title: 'Geteilt mit Rest', bsp: '38 : 7 = 5 R 3', count: 10, make: Gen.restEinmaleins() },
@@ -879,9 +882,16 @@ function setupDiv(p) {
   const qIdx = [...lay.qs].map((ch, k) => ({ g: 'q', k, ans: ch }));
   const rowIdx = lay.rows.map((row, ri) => [...row.str].map((ch, k) => ({ g: 'w', ri, col: row.end - row.str.length + 1 + k, ans: ch })));
   qIdx.forEach((q, k) => { E.push(q); E.push(...rowIdx[k]); });
-  if (p.probe) E.push({ g: 'p', multi: true, opt: true, ans: String(p.a) });
+  if (p.probe) {
+    // Probe wie auf Papier: Ergebnis · Divisor, darunter + Rest
+    const ps = String(lay.q * p.d), ss = String(lay.q * p.d + lay.r);
+    const dig = Math.max(lay.qs.length, ps.length, ss.length, String(lay.r).length); task.pdig = dig;
+    for (let c = dig; c >= 1; c--) E.push({ g: 'pc', col: c, opt: true, skip: true, ans: '' });
+    for (let k = ps.length - 1; k >= 0; k--) E.push({ g: 'pm', col: dig - ps.length + 1 + k, ans: ps[k] });
+    for (let k = ss.length - 1; k >= 0; k--) E.push({ g: 'ps', col: dig - ss.length + 1 + k, ans: ss[k] });
+  }
   E.forEach(e => e.v = '');
-  task.E = E; task.cur = E.findIndex(e => e.g === 'q'); task.dmarks = null;
+  task.E = E; task.cur = E.findIndex(e => e.g === 'q'); task.lastMain = task.cur; task.dmarks = null;
 }
 function divHTML(p) {
   const lay = task.lay, E = task.E, ds = String(p.d);
@@ -904,28 +914,51 @@ function divHTML(p) {
     return `<div class="line num dline"><span class="dl">${label}</span><span class="fld ${task.state === 'ask' && i === task.cur ? 'act' : ''} ${m || ''}" data-act="dcell" data-i="${i}">${fmt(e.v) || '&nbsp;'}</span>${after}</div>`; };
   return `${fld('u', 'Überschlag:', `<span class="dl">ungefähr</span>`)}
     <div class="wr dv num" style="grid-template-columns:repeat(${cols},var(--cell))">${out.join('')}</div>
-    ${fld('p', 'Probe:', '')}
-    <div class="wrhelp">Schreib wie im Heft: Ergebnis-Ziffer, darunter Rest und nächste Ziffer. Unten steht der Rest (R).${p.probe ? ' Probe: Ergebnis · ' + p.d + ' + Rest.' : ''}</div>`;
+    ${p.probe ? probeHTML(p) : ''}
+    <div class="wrhelp">Schreib wie im Heft: Ergebnis-Ziffer, darunter Rest und nächste Ziffer. Unten steht der Rest (R).${p.probe ? ' In die kleinen Kästchen der Probe kannst du den Übertrag schreiben.' : ''}</div>`;
+}
+function probeHTML(p) {
+  const lay = task.lay, E = task.E, dig = task.pdig, cols = dig + 3, qs = lay.qs, rs = String(lay.r);
+  const cell = (e, extra = '') => { const i = E.indexOf(e); const m = task.dmarks ? task.dmarks[i] : '';
+    return `<div class="rc ${extra} ${task.state === 'ask' && i === task.cur ? 'act' : ''} ${m || ''}" data-act="dcell" data-i="${i}">${esc(e.v)}</div>`; };
+  const out = [];
+  // Zeile 1: Ergebnis · Divisor
+  for (let c = 0; c < cols; c++) { const k = c - (dig - qs.length + 1); out.push(c >= 1 && c <= dig && k >= 0 ? `<div>${qs[k]}</div>` : c === dig + 1 ? '<div>·</div>' : c === dig + 2 ? `<div>${p.d}</div>` : '<div class="em"></div>'); }
+  // Übertrag
+  for (let c = 0; c < cols; c++) { const e = E.find(x => x.g === 'pc' && x.col === c); out.push(e ? cell(e, 'cr pcr') : '<div class="em cr"></div>'); }
+  // Produkt
+  for (let c = 0; c < cols; c++) { const e = E.find(x => x.g === 'pm' && x.col === c); out.push(e ? cell(e, 'rule') : c <= dig ? '<div class="rule"></div>' : '<div class="em"></div>'); }
+  // + Rest
+  for (let c = 0; c < cols; c++) { const k = c - (dig - rs.length + 1); out.push(c === 0 ? '<div>+</div>' : c >= 1 && c <= dig && k >= 0 ? `<div>${rs[k]}</div>` : c <= dig ? '<div></div>' : '<div class="em"></div>'); }
+  // Summe
+  for (let c = 0; c < cols; c++) { const e = E.find(x => x.g === 'ps' && x.col === c); out.push(e ? cell(e, 'rule') : c <= dig ? '<div class="rule"></div>' : '<div class="em"></div>'); }
+  return `<div class="dl ptitle">Probe: zuerst multiplizieren, dann den Rest addieren</div>
+    <div class="wr dv pv num" style="grid-template-columns:repeat(${cols},var(--cell))">${out.join('')}</div>`;
 }
 function divKey(k) {
   task.dmarks = null;
   const e = task.E[task.cur]; if (!e) return;
   if (k === 'del') {
     if (e.v) e.v = e.multi ? e.v.slice(0, -1) : '';
-    else if (task.cur > 0) { task.cur--; const pe = task.E[task.cur]; pe.v = pe.multi ? pe.v.slice(0, -1) : ''; }
+    else if (!e.skip) { let pi = task.cur - 1; while (pi >= 0 && task.E[pi].skip) pi--; if (pi >= 0) { task.cur = pi; task.lastMain = pi; const pe = task.E[pi]; pe.v = pe.multi ? pe.v.slice(0, -1) : ''; } }
   } else if (e.multi) { if (e.v.length < 7) e.v = (e.v === '0' ? '' : e.v) + k; }
-  else { e.v = k; if (task.cur < task.E.length - 1) task.cur++; }
+  else {
+    e.v = k;
+    if (e.skip) { task.cur = task.lastMain; return; }
+    const nx = task.E.findIndex((x, i) => i > task.cur && !x.skip);
+    if (nx >= 0) task.cur = nx; task.lastMain = task.cur;
+  }
 }
 function divCheck(p) {
   const E = task.E;
-  const need = E.filter(e => e.g === 'q').concat(task.lay.rows.map((r, ri) => E.filter(e => e.g === 'w' && e.ri === ri).pop()));
+  const need = E.filter(e => e.g === 'q' || e.g === 'pm' || e.g === 'ps').concat(task.lay.rows.map((r, ri) => E.filter(e => e.g === 'w' && e.ri === ri).pop()));
   if (need.some(e => !e.v)) { task.cur = E.indexOf(need.find(e => !e.v)); return null; }
   const marks = E.map(() => '');
   let ok = true;
   const qs = E.filter(e => e.g === 'q'); const qok = qs.every(e => e.v === e.ans); qs.forEach(e => marks[E.indexOf(e)] = qok ? 'ok' : (e.v === e.ans ? '' : 'no')); if (!qok) ok = false;
   task.lay.rows.forEach((row, ri) => { const cs = E.filter(e => e.g === 'w' && e.ri === ri); const rok = norm(cs.map(e => e.v).join('')) === norm(row.str) && !cs.some((e, k) => !e.v && cs.slice(k).some(x => x.v) && k > 0); cs.forEach(e => marks[E.indexOf(e)] = rok ? 'ok' : 'no'); if (!rok) ok = false; });
   const u = E.find(e => e.g === 'u'); if (u && u.v) { const v = +u.v, q = task.lay.q; marks[E.indexOf(u)] = Math.abs(v - q) <= Math.max(5, q * 0.25) ? 'ok' : 'no'; }
-  const pr = E.find(e => e.g === 'p'); if (pr && pr.v) marks[E.indexOf(pr)] = pr.v === pr.ans ? 'ok' : 'no';
+  for (const g of ['pm', 'ps']) { const cs = E.filter(e => e.g === g); if (!cs.length) continue; const gok = cs.every(e => e.v === e.ans); cs.forEach(e => marks[E.indexOf(e)] = gok ? 'ok' : 'no'); if (!gok) ok = false; }
   task.dmarks = marks; return ok;
 }
 function divSolve() { task.E.forEach((e, i) => { if (!e.opt && e.v !== e.ans) { e.v = e.ans; task.dmarks[i] = 'fix'; } }); }
@@ -1041,7 +1074,7 @@ function checkTask(choice) {
     marks = ans.map((a, i) => norm(task.vals[i]) === norm(a.a)); ok = marks.every(Boolean);
   } else if (p.kind === 'div') {
     const r = divCheck(p);
-    if (r === null) { task.msg = 'Schreib zuerst alle Kästchen aus (Ergebnis und Reste).'; return drawTaskView(); }
+    if (r === null) { task.msg = 'Schreib zuerst alle Kästchen aus (Ergebnis, Reste und Probe).'; return drawTaskView(); }
     ok = r; marks = r;
   } else if (p.kind === 'written') {
     const s = task.vals.join('|');
@@ -1128,7 +1161,7 @@ function act(el) {
   if (a === 'next') return nextTask();
   if (a === 'choose' && task && task.state === 'ask') return checkTask(el.dataset.o);
   if (a === 'fld' && task && task.state === 'ask') { task.act = +el.dataset.i; return drawTaskView(); }
-  if (a === 'dcell' && task && task.state === 'ask') { task.cur = +el.dataset.i; return drawTaskView(); }
+  if (a === 'dcell' && task && task.state === 'ask') { task.cur = +el.dataset.i; if (!task.E[task.cur].skip) task.lastMain = task.cur; return drawTaskView(); }
   if (a === 'cell' && task && task.state === 'ask') { task.cur = +el.dataset.i; return drawTaskView(); }
   if (a === 'carry' && task && task.state === 'ask') { const i = +el.dataset.i; task.carry[i] = (task.carry[i] + 1) % 3; return drawTaskView(); }
   if (a === 'reihe') { const r = +el.dataset.r, R = S.settings.reihen; S.settings.reihen = R.includes(r) ? R.filter(x => x !== r) : [...R, r].sort((x, y) => x - y); el.classList.toggle('on'); save(); return; }
