@@ -1,0 +1,837 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Rechenheft</title>
+<meta name="theme-color" content="#2d5bd0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Rechenheft">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}[hidden]{display:none!important}</style>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;700;800&display=swap">
+<style>
+/* Layout: ein Rechenheft auf Karopapier. Startseite = zwei Hefteinträge, Spiel = Aufgabe + großes Ziffernfeld nebeneinander (quer) oder untereinander (hoch). */
+:root{
+  --paper:#f8faf6; --grid:rgba(60,100,170,.11); --margin:#e7867a;
+  --ink:#1c2a4a; --ink-soft:#56627f; --blue:#2d5bd0; --blue-soft:#e4ebfb;
+  --sun:#ffc43a; --sun-soft:#fff3cf; --good:#16935c; --good-soft:#dcf3e7;
+  --bad:#d94b33; --bad-soft:#fbe3de; --card:#ffffff; --line:#d5dceb;
+  --display:"Fredoka","Baloo 2","Trebuchet MS",system-ui,sans-serif;
+  --body:"Nunito","Segoe UI",system-ui,sans-serif;
+  --cell:clamp(38px,6.2vw,54px);
+  color-scheme:light;
+}
+html,body{height:100%}
+body{background:var(--paper);color:var(--ink);font-family:var(--body);font-size:17px;
+  background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+  background-size:26px 26px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  -webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+#app{max-width:1100px;margin:0 auto;min-height:100%;display:flex;flex-direction:column}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+h1,h2,h3{font-family:var(--display);font-weight:600;margin:0;text-wrap:balance;letter-spacing:.01em}
+.num{font-variant-numeric:tabular-nums}
+
+/* Kopfzeile */
+.top{display:flex;align-items:center;gap:12px;padding-block:14px 6px}
+.brand{font-family:var(--display);font-weight:700;font-size:1.35rem;display:flex;align-items:center;gap:10px}
+.brand svg{width:30px;height:30px}
+.top .sp{flex:1}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;background:var(--card);border:1.5px solid var(--line);font-weight:700;font-size:.92rem;color:var(--ink-soft)}
+.chip svg{width:18px;height:18px}
+
+/* Startseite */
+.hello{padding-block:18px 14px}
+.hello h1{font-size:clamp(1.9rem,4.5vw,2.6rem)}
+.hello p{margin:4px 0 0;color:var(--ink-soft);font-weight:700}
+.home{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:20px;padding-bottom:28px;align-items:start}
+@media (max-width:820px){.home{grid-template-columns:minmax(0,1fr)}}
+.sheet{background:var(--card);border-radius:18px;border:1.5px solid var(--line);padding:22px;position:relative;box-shadow:0 2px 0 var(--line)}
+.blitz{background:var(--blue);color:#fff;border-color:var(--blue);box-shadow:0 5px 0 #1f43a3}
+.blitz h2{font-size:1.9rem}
+.blitz .sub{opacity:.85;font-weight:700;margin-top:2px}
+.bigx{font-family:var(--display);font-size:3.4rem;font-weight:700;line-height:1;margin:18px 0 6px;letter-spacing:.02em}
+.bigx span{color:var(--sun)}
+.status{display:flex;align-items:center;gap:10px;margin:14px 0;padding:10px 14px;border-radius:12px;background:rgba(255,255,255,.14);font-weight:800}
+.status.done{background:var(--sun);color:var(--ink)}
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin:16px 0 6px}
+.day{display:flex;flex-direction:column;align-items:center;gap:5px;font-size:.78rem;font-weight:800;opacity:.9}
+.dot{width:30px;height:30px;border-radius:50%;border:2px dashed rgba(255,255,255,.55);display:grid;place-items:center}
+.dot.on{background:var(--sun);border:2px solid var(--sun);color:var(--ink)}
+.dot.today{outline:2px solid #fff;outline-offset:2px}
+.dot svg{width:16px;height:16px}
+.streak{font-weight:800;margin:8px 0 18px;opacity:.95}
+.go{display:flex;width:100%;justify-content:center;align-items:center;gap:10px;padding:18px;border-radius:16px;font-family:var(--display);font-weight:600;font-size:1.5rem;background:var(--sun);color:var(--ink);box-shadow:0 5px 0 #c9921a;transition:transform .08s}
+.go:active{transform:translateY(4px);box-shadow:0 1px 0 #c9921a}
+.ghost{display:inline-flex;align-items:center;gap:8px;padding:12px 18px;border-radius:14px;font-weight:800;background:var(--card);border:1.5px solid var(--line);color:var(--ink)}
+.blitz .ghost{background:transparent;color:#fff;border-color:rgba(255,255,255,.45);margin-top:12px;width:100%;justify-content:center}
+
+.stoff h2{font-size:1.6rem}
+.stoff .lead{margin:4px 0 14px;color:var(--ink-soft);font-weight:700}
+.kap{margin-top:18px}
+.kap h3{font-size:1.05rem;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.08em;font-family:var(--body);font-weight:800;margin-bottom:8px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+.tile{text-align:left;padding:14px 14px 12px;border-radius:14px;background:var(--paper);border:1.5px solid var(--line);display:flex;flex-direction:column;gap:6px;min-width:0;transition:transform .08s}
+.tile:active{transform:scale(.98)}
+.tile b{font-family:var(--display);font-weight:600;font-size:1.12rem}
+.tile .bsp{font-size:.92rem;color:var(--ink-soft);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .stars svg{width:18px;height:18px}
+.tile.new{border-color:var(--sun);background:var(--sun-soft)}
+.badge{align-self:flex-start;font-size:.7rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;background:var(--sun);padding:2px 8px;border-radius:999px}
+.hint{margin-top:18px;padding:14px;border:2px dashed var(--line);border-radius:14px;color:var(--ink-soft);font-weight:700;font-size:.95rem}
+
+.stars{display:inline-flex;gap:2px}
+.stars svg{fill:var(--line)}
+.stars svg.on{fill:var(--sun)}
+
+/* Spiel und Aufgaben */
+.play{flex:1;display:flex;flex-direction:column;padding-bottom:16px}
+.gbar{display:flex;align-items:center;gap:10px;padding-block:14px 10px}
+.gbar .sp{flex:1}
+.progress{display:flex;gap:5px;flex-wrap:wrap;justify-content:center}
+.progress i{width:14px;height:14px;border-radius:50%;background:var(--line)}
+.progress i.ok{background:var(--good)} .progress i.no{background:var(--bad)} .progress i.cur{background:var(--blue);transform:scale(1.25)}
+.score{font-family:var(--display);font-weight:600;font-size:1.3rem;min-width:90px;text-align:right}
+.gmain{flex:1;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(280px,1fr);gap:22px;align-items:stretch}
+@media (max-width:760px),(orientation:portrait) and (max-width:1000px){.gmain{grid-template-columns:minmax(0,1fr);align-content:start}}
+.stage{background:var(--card);border:1.5px solid var(--line);border-radius:22px;padding:22px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:18px;position:relative;min-height:260px;overflow:hidden;transition:background .2s,border-color .2s}
+.stage.good{background:var(--good-soft);border-color:var(--good)}
+.stage.bad{background:var(--bad-soft);border-color:var(--bad)}
+.timer{width:100%;height:16px;border-radius:999px;background:var(--blue-soft);overflow:hidden;position:absolute;top:18px;left:0;right:0;margin:0 auto;max-width:calc(100% - 44px)}
+.timer b{display:block;height:100%;width:100%;background:var(--blue);transform-origin:left;border-radius:999px}
+.timer b.late{background:var(--bad)}
+.task{font-family:var(--display);font-weight:600;font-size:clamp(3.4rem,10vw,6.4rem);line-height:1;display:flex;align-items:center;gap:.25em;flex-wrap:wrap;justify-content:center}
+.ans{min-width:1.8em;padding:.04em .18em;border-radius:16px;border:4px solid var(--blue);text-align:center;color:var(--blue);background:var(--paper);min-height:1.15em}
+.stage.good .ans{border-color:var(--good);color:var(--good)}
+.stage.bad .ans{border-color:var(--bad);color:var(--bad)}
+.ans s{opacity:.45;font-size:.6em;margin-right:.2em}
+.say{font-family:var(--display);font-size:1.6rem;font-weight:600;min-height:1.3em;text-align:center}
+.say.good{color:var(--good)} .say.bad{color:var(--bad)}
+.combo{position:absolute;right:18px;bottom:16px;background:var(--sun);font-weight:800;padding:6px 12px;border-radius:999px;font-size:.95rem}
+.cover{position:absolute;inset:0;display:grid;place-items:center;background:var(--card);font-family:var(--display);font-size:7rem;font-weight:700;color:var(--blue);z-index:2}
+
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;align-content:center}
+.key{height:clamp(62px,10.5vh,96px);border-radius:18px;background:var(--card);border:1.5px solid var(--line);box-shadow:0 4px 0 var(--line);font-family:var(--display);font-weight:600;font-size:2.2rem;transition:transform .06s,box-shadow .06s}
+.key.hit,.key:active{transform:translateY(3px);box-shadow:0 1px 0 var(--line)}
+.key-del{color:var(--ink-soft);font-size:1.8rem}
+.key-ok{background:var(--blue);color:#fff;border-color:var(--blue);box-shadow:0 4px 0 #1f43a3;font-size:1.5rem}
+.key-ok.hit,.key-ok:active{box-shadow:0 1px 0 #1f43a3}
+.pad.off{opacity:.45;pointer-events:none}
+
+/* Schulstoff-Aufgabe */
+.qtext{font-size:1.25rem;font-weight:700;line-height:1.5;max-width:34em;text-align:center}
+.line{font-family:var(--display);font-weight:600;font-size:clamp(1.6rem,4.4vw,2.5rem);display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.3em;line-height:1.3}
+.fld{min-width:3.2em;padding:.08em .35em;border-radius:12px;border:3px solid var(--line);background:var(--paper);color:var(--blue);text-align:right;min-height:1.4em;cursor:pointer}
+.fld.act{border-color:var(--blue);box-shadow:0 0 0 4px var(--blue-soft)}
+.fld.ok{border-color:var(--good);color:var(--good);background:var(--good-soft)}
+.fld.no{border-color:var(--bad);color:var(--bad);background:var(--bad-soft)}
+.slot{min-width:1.6em;text-align:center}
+.choices{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+.choice{min-width:96px;padding:14px 22px;border-radius:16px;background:var(--card);border:2px solid var(--line);box-shadow:0 4px 0 var(--line);font-family:var(--display);font-size:2.2rem;font-weight:600}
+.choice.ok{border-color:var(--good);background:var(--good-soft)} .choice.no{border-color:var(--bad);background:var(--bad-soft)}
+.wr{display:grid;gap:0;font-family:var(--display);font-weight:600;font-size:calc(var(--cell)*.62)}
+.wr > *{width:var(--cell);height:var(--cell);display:grid;place-items:center;border-right:1px solid var(--grid);border-bottom:1px solid var(--grid)}
+.wr .cr{height:calc(var(--cell)*.62);font-size:calc(var(--cell)*.36);color:var(--ink-soft);cursor:pointer}
+.wr .cr.f{color:var(--bad)}
+.wr .rule{border-top:3px solid var(--ink)}
+.wr .rc{cursor:pointer;color:var(--blue);background:var(--paper)}
+.wr .rc.act{box-shadow:inset 0 0 0 3px var(--blue);border-radius:6px}
+.wr.ok .rc{color:var(--good)} .wr.no .rc{color:var(--bad)}
+.wrhelp{font-size:.9rem;color:var(--ink-soft);font-weight:700;text-align:center}
+.sol{font-weight:800;color:var(--ink);background:var(--sun-soft);padding:8px 14px;border-radius:12px;text-align:center}
+.next{display:grid}
+
+/* Ergebnis */
+.result{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:14px;padding-block:24px}
+.result .stars svg{width:clamp(56px,11vw,88px);height:clamp(56px,11vw,88px)}
+.result .stars svg.on{animation:pop .45s backwards}
+.result .stars svg:nth-child(2){animation-delay:.18s} .result .stars svg:nth-child(3){animation-delay:.36s}
+@keyframes pop{from{transform:scale(.2) rotate(-30deg);opacity:0}}
+.result h1{font-size:clamp(2rem,6vw,3rem)}
+.result .big{font-size:1.35rem;font-weight:800}
+.facts{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:640px}
+.facts span{background:var(--card);border:1.5px solid var(--bad);color:var(--ink);border-radius:999px;padding:6px 14px;font-family:var(--display);font-weight:600;font-size:1.15rem}
+.row{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:8px}
+.row .go{width:auto;padding:16px 30px;font-size:1.3rem}
+.record{background:var(--sun);padding:6px 14px;border-radius:999px;font-weight:800}
+
+/* Eltern */
+.par{padding-bottom:30px;display:grid;gap:18px}
+.par h1{font-size:1.9rem}
+.form{display:grid;gap:16px}
+.form label{display:grid;gap:6px;font-weight:800}
+.form small{font-weight:600;color:var(--ink-soft)}
+.form input[type=text]{font:inherit;padding:12px;border-radius:12px;border:1.5px solid var(--line);background:var(--paper);color:var(--ink);-webkit-user-select:text;user-select:text}
+.form input[type=range]{width:100%;accent-color:var(--blue)}
+.check{display:flex!important;grid-template-columns:none;align-items:center;gap:10px}
+.check input{width:24px;height:24px;accent-color:var(--blue)}
+.reihen{display:flex;flex-wrap:wrap;gap:8px}
+.reihen button{width:52px;height:52px;border-radius:12px;border:2px solid var(--line);font-family:var(--display);font-size:1.3rem;font-weight:600;background:var(--paper)}
+.reihen button.on{background:var(--blue);border-color:var(--blue);color:#fff}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+td,th{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}
+th{font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-soft)}
+.tbl{overflow-x:auto}
+.danger{color:var(--bad);border-color:var(--bad)}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 20px;border-radius:12px;font-weight:800;z-index:20}
+.shake{animation:shake .35s}
+@keyframes shake{25%{transform:translateX(-8px)}50%{transform:translateX(8px)}75%{transform:translateX(-4px)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+
+</head>
+<body>
+<div id="app"><p style="padding:40px;font-weight:800">Rechenheft wird geladen …</p></div>
+
+<script>
+/* =====================================================================
+   RECHENHEFT – Mathe für die 4. Klasse Volksschule (Österreich)
+   Neue Übungen hinzufügen: unten im Abschnitt "SCHULSTOFF" einen Eintrag
+   in TOPICS ergänzen. Fertige Generatoren stehen in "Gen".
+   ===================================================================== */
+const KEY = 'rechenheft-v1';
+const pad2 = n => String(n).padStart(2, '0');
+const dayKey = (d = new Date()) => d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+const fmt = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const randLen = ([lo, hi]) => { const L = rnd(lo, hi); return rnd(10 ** (L - 1), 10 ** L - 1); };
+const $ = s => document.querySelector(s);
+
+/* ---------- Speicher ---------- */
+function fresh() {
+  return { settings: { name: '', count: 12, seconds: 3, divisions: false, reihen: [1,2,3,4,5,6,7,8,9,10], sound: true },
+           days: {}, facts: {}, topics: {} };
+}
+function load() {
+  const s = fresh();
+  try {
+    const o = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (o) return { ...s, ...o, settings: { ...s.settings, ...(o.settings || {}) } };
+  } catch (e) {}
+  return s;
+}
+let S = load();
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+
+/* ---------- Ton ---------- */
+let ac = null;
+function sound(type) {
+  if (!S.settings.sound) return;
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    const notes = { good: [660, 880], bad: [240, 170], tick: [520], win: [523, 659, 784, 1047] }[type];
+    notes.forEach((f, i) => {
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = type === 'bad' ? 'triangle' : 'sine'; o.frequency.value = f;
+      const t = ac.currentTime + i * 0.1;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.2, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+      o.connect(g).connect(ac.destination); o.start(t); o.stop(t + 0.2);
+    });
+  } catch (e) {}
+}
+
+/* ---------- Icons ---------- */
+const ICON = {
+  star: '<svg viewBox="0 0 24 24"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>',
+  sound: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 010 7"/></svg>',
+  mute: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>',
+  back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
+  logo: '<svg viewBox="0 0 32 32"><rect x="3" y="3" width="26" height="26" rx="6" fill="#2d5bd0"/><path d="M10 11l12 10M22 11L10 21" stroke="#ffc43a" stroke-width="3.4" stroke-linecap="round"/></svg>',
+  lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>'
+};
+const stars = (n, of = 3) => `<span class="stars" aria-label="${n} von ${of} Sternen">${Array.from({ length: of }, (_, i) => ICON.star.replace('<svg', `<svg class="${i < n ? 'on' : ''}"`)).join('')}</span>`;
+const starsFor = r => r >= 0.9 ? 3 : r >= 0.7 ? 2 : r >= 0.5 ? 1 : 0;
+
+/* =====================================================================
+   GENERATOREN – liefern Aufgaben-Objekte. Aufgabenarten:
+   - fields:  { kind:'fields', text?, parts:[ 'Text', {a:'123'}, ' cm' ] }   {a} = Eingabefeld mit Lösung
+   - written: { kind:'written', op:'+'|'-'|'·', rows:[n1,n2,...], answer:n }  schriftliche Rechnung in Kästchen
+   - choice:  { kind:'choice', text?, parts:['45 678',{slot:1},'45 687'], options:['<','=','>'], answer:'<' }
+   ===================================================================== */
+const PLACES = [
+  { k: 'E', n: 'Einer', v: 1 }, { k: 'Z', n: 'Zehner', v: 10 }, { k: 'H', n: 'Hunderter', v: 100 },
+  { k: 'T', n: 'Tausender', v: 1000 }, { k: 'ZT', n: 'Zehntausender', v: 10000 }, { k: 'HT', n: 'Hunderttausender', v: 100000 }
+];
+const Gen = {
+  written({ op, terms = 2, len = [4, 5], a = [100, 999], b = [2, 9], max = 999999 }) {
+    return () => {
+      if (op === '+') {
+        let rows; do { rows = Array.from({ length: terms }, () => randLen(len)); } while (rows.reduce((x, y) => x + y, 0) > max);
+        return { kind: 'written', op, rows, answer: rows.reduce((x, y) => x + y, 0) };
+      }
+      if (op === '-') {
+        let x = randLen(len), y = randLen(len);
+        if (x < y) [x, y] = [y, x];
+        if (x === y) x += rnd(11, 99);
+        return { kind: 'written', op, rows: [x, y], answer: x - y };
+      }
+      let x, y; do { x = rnd(...a); y = rnd(...b); } while (x * y > max || x % 10 === 0);
+      return { kind: 'written', op: '·', rows: [x, y], answer: x * y };
+    };
+  },
+  divide({ a = [100, 999], b = [2, 9], rest = true }) {
+    return () => {
+      const d = rnd(...b);
+      if (rest) { const n = rnd(...a); return { kind: 'fields', parts: [`${fmt(n)} : ${d} = `, { a: Math.floor(n / d) }, ' R ', { a: n % d }] }; }
+      const q = rnd(Math.ceil(a[0] / d), Math.floor(a[1] / d));
+      return { kind: 'fields', parts: [`${fmt(q * d)} : ${d} = `, { a: q }] };
+    };
+  },
+  stellenwert() {
+    return () => {
+      if (Math.random() < 0.5) {
+        const n = rnd(100000, 999999), p = pick(PLACES.slice(1));
+        return { kind: 'fields', text: `Welche Ziffer steht in ${fmt(n)} an der Stelle der ${p.n} (${p.k})?`, parts: [p.k + ' = ', { a: Math.floor(n / p.v) % 10 }] };
+      }
+      const digits = PLACES.map((p, i) => i === 5 ? rnd(1, 9) : (Math.random() < 0.3 ? 0 : rnd(1, 9)));
+      const n = digits.reduce((s, d, i) => s + d * PLACES[i].v, 0);
+      const desc = PLACES.map((p, i) => digits[i] ? `${digits[i]} ${p.k}` : '').filter(Boolean).reverse().join('  ');
+      return { kind: 'fields', text: 'Schreibe als Zahl:', parts: [desc + ' = ', { a: n }] };
+    };
+  },
+  runden() {
+    return () => {
+      const p = pick(PLACES.slice(1)); const n = rnd(Math.max(1000, p.v * 2), 999999);
+      return { kind: 'fields', text: `Runde auf ${p.n}:`, parts: [fmt(n) + ' ≈ ', { a: Math.round(n / p.v) * p.v }] };
+    };
+  },
+  vergleichen() {
+    return () => {
+      const a = rnd(10000, 999999); let b;
+      const r = Math.random();
+      if (r < 0.15) b = a;
+      else if (r < 0.55) { const s = String(a).split(''); const i = rnd(0, s.length - 2); [s[i], s[i + 1]] = [s[i + 1], s[i]]; b = Number(s.join('')); if (b === a) b = a + rnd(1, 9); }
+      else b = a + pick([-1, 1]) * pick([rnd(1, 9), rnd(10, 99) * 10, rnd(1, 9) * 1000]);
+      if (b < 1000) b = a + 1000;
+      return { kind: 'choice', text: 'Setze <, > oder = ein.', parts: [fmt(a), { slot: 1 }, fmt(b)], options: ['<', '=', '>'], answer: a < b ? '<' : a > b ? '>' : '=' };
+    };
+  },
+  nachbarn() {
+    return () => {
+      if (Math.random() < 0.3) {
+        const n = pick([rnd(1, 99) * 1000, rnd(1, 99) * 10000, rnd(10000, 999998)]);
+        return { kind: 'fields', text: 'Vorgänger und Nachfolger:', parts: [{ a: n - 1 }, ' – ' + fmt(n) + ' – ', { a: n + 1 }] };
+      }
+      const p = pick(PLACES.slice(1, 5)); let n; do { n = rnd(1000, 999999); } while (n % p.v === 0);
+      const lo = Math.floor(n / p.v) * p.v;
+      return { kind: 'fields', text: `Nachbar${p.n.toLowerCase()}:`, parts: [{ a: lo }, ' < ' + fmt(n) + ' < ', { a: lo + p.v }] };
+    };
+  },
+  nullen() {
+    return () => {
+      let x, y;
+      do { x = rnd(2, 9) * 10 ** rnd(0, 2); y = rnd(2, 9) * 10 ** rnd(1, 3); } while (x * y > 1000000);
+      if (Math.random() < 0.5) return { kind: 'fields', parts: [`${fmt(x)} · ${fmt(y)} = `, { a: x * y }] };
+      return { kind: 'fields', parts: [`${fmt(x * y)} : ${fmt(x)} = `, { a: y }] };
+    };
+  },
+  // Größen umwandeln. units: [{ g:'m', k:'cm', f:100 }, ...]  g = größere, k = kleinere Einheit
+  umwandeln(units) {
+    return () => {
+      const u = pick(units), v = Math.random();
+      if (v < 0.33) { const x = rnd(2, u.f >= 1000 ? 9 : 40); return { kind: 'fields', parts: [`${x} ${u.g} = `, { a: x * u.f }, ' ' + u.k] }; }
+      const big = rnd(1, 15), small = rnd(1, u.f - 1);
+      if (v < 0.66) return { kind: 'fields', parts: [`${big} ${u.g} ${small} ${u.k} = `, { a: big * u.f + small }, ' ' + u.k] };
+      return { kind: 'fields', parts: [`${fmt(big * u.f + small)} ${u.k} = `, { a: big }, ` ${u.g} `, { a: small }, ' ' + u.k] };
+    };
+  },
+  brueche() {
+    const FR = [[1, 2, 'Die Hälfte'], [1, 4, 'Ein Viertel'], [3, 4, 'Drei Viertel'], [1, 3, 'Ein Drittel'], [1, 5, 'Ein Fünftel'], [1, 10, 'Ein Zehntel'], [1, 8, 'Ein Achtel']];
+    const Q = [{ g: 'kg', k: 'g', f: 1000 }, { g: 'm', k: 'cm', f: 100 }, { g: 'h', k: 'min', f: 60 }, { g: '€', k: 'c', f: 100 }, { g: 'km', k: 'm', f: 1000 }];
+    return () => {
+      for (;;) {
+        const [z, n, word] = pick(FR);
+        if (Math.random() < 0.5) { const base = n * rnd(2, 30) * (Math.random() < 0.3 ? 10 : 1); return { kind: 'fields', parts: [`${word} von ${fmt(base)} = `, { a: base / n * z }] }; }
+        const q = pick(Q); if (q.f % n) continue;
+        return { kind: 'fields', parts: [`${word} von 1 ${q.g} = `, { a: q.f / n * z }, ' ' + q.k] };
+      }
+    };
+  },
+  // Textaufgaben aus Vorlagen. {a},{b},{c} werden ersetzt. make(v) liefert {v, ans} oder null zum Neu-Würfeln.
+  text(templates) {
+    return () => {
+      for (;;) {
+        const t = pick(templates);
+        const v = {}; for (const k in t.v) v[k] = Array.isArray(t.v[k]) ? rnd(...t.v[k]) : t.v[k]();
+        const ans = t.ans(v); if (ans == null || ans < 0 || !Number.isInteger(ans)) continue;
+        const text = t.t.replace(/\{(\w)\}/g, (_, k) => fmt(v[k]));
+        return { kind: 'fields', text, parts: [(t.pre || 'Antwort: '), { a: ans }, t.unit ? ' ' + t.unit : ''] };
+      }
+    };
+  },
+  // Feste Aufgaben, z. B. abgeschrieben von der Hausübung: [{ text?, parts }] oder [{ q:'12 · 4 = ', a:48, unit? }]
+  list(items) {
+    return () => { const it = pick(items); return it.parts ? { kind: it.kind || 'fields', ...it } : { kind: 'fields', text: it.text, parts: [it.q, { a: it.a }, it.unit ? ' ' + it.unit : ''] }; };
+  }
+};
+
+/* =====================================================================
+   SCHULSTOFF – hier neue Themen ergänzen.
+   kapitel: Abschnitt auf der Startseite. neu: 'JJJJ-MM-TT' zeigt 2 Wochen lang "Neu".
+   ===================================================================== */
+const KAPITEL = [
+  { id: 'hausuebung', title: 'Aus der Hausübung' },
+  { id: 'zahlen', title: 'Zahlen bis 1 Million' },
+  { id: 'schriftlich', title: 'Schriftlich rechnen' },
+  { id: 'kopf', title: 'Kopfrechnen' },
+  { id: 'groessen', title: 'Größen' },
+  { id: 'sach', title: 'Sachaufgaben' }
+];
+const TOPICS = [
+  { id: 'stellenwert', kapitel: 'zahlen', title: 'Stellenwerte', bsp: '3 HT 4 ZT 2 T … = ?', count: 8, make: Gen.stellenwert() },
+  { id: 'nachbarn', kapitel: 'zahlen', title: 'Nachbarzahlen', bsp: '45 000 < 45 678 < 46 000', count: 8, make: Gen.nachbarn() },
+  { id: 'runden', kapitel: 'zahlen', title: 'Runden', bsp: '45 678 ≈ 46 000', count: 8, make: Gen.runden() },
+  { id: 'vergleichen', kapitel: 'zahlen', title: 'Vergleichen', bsp: '45 678 < 45 768', count: 8, make: Gen.vergleichen() },
+
+  { id: 'plus', kapitel: 'schriftlich', title: 'Addieren', bsp: '45 682 + 31 937', count: 6, make: Gen.written({ op: '+', len: [4, 6] }) },
+  { id: 'plus3', kapitel: 'schriftlich', title: 'Drei Zahlen addieren', bsp: '4 582 + 917 + 23 406', count: 5, make: Gen.written({ op: '+', terms: 3, len: [3, 5] }) },
+  { id: 'minus', kapitel: 'schriftlich', title: 'Subtrahieren', bsp: '72 405 − 38 916', count: 6, make: Gen.written({ op: '-', len: [4, 6] }) },
+  { id: 'mal1', kapitel: 'schriftlich', title: 'Mal einstellig', bsp: '4 738 · 6', count: 6, make: Gen.written({ op: '·', a: [102, 9999], b: [3, 9] }) },
+  { id: 'mal2', kapitel: 'schriftlich', title: 'Mal zweistellig', bsp: '346 · 27', count: 5, make: Gen.written({ op: '·', a: [21, 999], b: [12, 99] }) },
+  { id: 'durch1', kapitel: 'schriftlich', title: 'Dividieren mit Rest', bsp: '4 536 : 7 = 648 R 0', count: 6, make: Gen.divide({ a: [100, 9999], b: [2, 9] }) },
+
+  { id: 'nullen', kapitel: 'kopf', title: 'Rechnen mit Nullen', bsp: '40 · 300 = 12 000', count: 10, make: Gen.nullen() },
+  { id: 'einsdurch', kapitel: 'kopf', title: 'Einsdurcheins', bsp: '56 : 7 = 8', count: 12, make: () => { const a = rnd(2, 10), b = rnd(2, 10); return { kind: 'fields', parts: [`${a * b} : ${a} = `, { a: b }] }; } },
+
+  { id: 'laengen', kapitel: 'groessen', title: 'Längen', bsp: '3 m 45 cm = 345 cm', count: 8, make: Gen.umwandeln([{ g: 'km', k: 'm', f: 1000 }, { g: 'm', k: 'cm', f: 100 }, { g: 'cm', k: 'mm', f: 10 }, { g: 'm', k: 'dm', f: 10 }]) },
+  { id: 'gewichte', kapitel: 'groessen', title: 'Gewichte', bsp: '2 kg 35 dag = 235 dag', count: 8, make: Gen.umwandeln([{ g: 't', k: 'kg', f: 1000 }, { g: 'kg', k: 'dag', f: 100 }, { g: 'dag', k: 'g', f: 10 }, { g: 'kg', k: 'g', f: 1000 }]) },
+  { id: 'zeit', kapitel: 'groessen', title: 'Zeit', bsp: '2 h 15 min = 135 min', count: 8, make: Gen.umwandeln([{ g: 'h', k: 'min', f: 60 }, { g: 'min', k: 's', f: 60 }, { g: 'Tage', k: 'h', f: 24 }]) },
+  { id: 'geld', kapitel: 'groessen', title: 'Geld', bsp: '4 € 50 c = 450 c', count: 8, make: Gen.umwandeln([{ g: '€', k: 'c', f: 100 }]) },
+  { id: 'brueche', kapitel: 'groessen', title: 'Bruchteile', bsp: 'Ein Viertel von 1 kg = 250 g', count: 8, make: Gen.brueche() },
+
+  { id: 'sach', kapitel: 'sach', title: 'Sachaufgaben', bsp: 'Kisten, Busfahrten, Taschengeld …', count: 6, make: Gen.text([
+    { t: 'Ein Schulbus fährt jeden Tag {a} km. Wie viele Kilometer fährt er in {b} Tagen?', v: { a: [24, 86], b: [5, 20] }, ans: v => v.a * v.b, unit: 'km' },
+    { t: '{a} Kinder fahren auf Projekttage. Jedes Kind zahlt {b} €. Wie viel Geld wird eingesammelt?', v: { a: [18, 75], b: [12, 48] }, ans: v => v.a * v.b, unit: '€' },
+    { t: 'Ein Bauer erntet {a} kg Äpfel und füllt sie in Kisten zu je {b} kg. Wie viele Kisten werden voll?', v: { b: [5, 9], c: [40, 300], a: () => 0 }, ans: v => (v.a = v.b * v.c, v.c), unit: 'Kisten' },
+    { t: 'Lena hat {a} € gespart. Sie kauft ein Spiel um {b} €. Wie viel Geld bleibt ihr?', v: { a: [60, 250], b: [19, 59] }, ans: v => v.a - v.b, unit: '€' },
+    { t: 'In der Bücherei stehen {a} Bücher. {b} Bücher werden ausgeliehen, {c} kommen zurück. Wie viele Bücher stehen jetzt da?', v: { a: [2000, 9000], b: [100, 900], c: [50, 600] }, ans: v => v.a - v.b + v.c, unit: 'Bücher' },
+    { t: 'Ein Kino hat {a} Reihen mit je {b} Plätzen. Wie viele Plätze hat das Kino?', v: { a: [12, 28], b: [14, 32] }, ans: v => v.a * v.b, unit: 'Plätze' },
+    { t: 'Eine Wanderung ist {a} m lang. Die Klasse ist schon {b} m gegangen. Wie viele Meter fehlen noch?', v: { a: [3000, 12000], b: [800, 2900] }, ans: v => v.a - v.b, unit: 'm' },
+    { t: 'Ein Paket Kekse wiegt {a} g. Wie viel Gramm wiegen {b} Pakete?', v: { a: [125, 450], b: [3, 9] }, ans: v => v.a * v.b, unit: 'g' }
+  ]) }
+];
+
+/* =====================================================================
+   APP
+   ===================================================================== */
+let view = 'home', onKey = null, game = null, task = null;
+const app = () => document.getElementById('app');
+
+function streak() {
+  let n = 0; const d = new Date();
+  if (!S.days[dayKey(d)]) d.setDate(d.getDate() - 1);
+  while (S.days[dayKey(d)]) { n++; d.setDate(d.getDate() - 1); }
+  return n;
+}
+function topBar(back) {
+  return `<div class="top">${back ? `<button class="chip" data-act="home">${ICON.back} Zurück</button>` : `<div class="brand">${ICON.logo} Rechenheft</div>`}
+    <div class="sp"></div>
+    <button class="chip" data-act="sound" aria-label="Ton ein oder aus">${S.settings.sound ? ICON.sound : ICON.mute}</button>
+    ${back ? '' : `<button class="chip" data-act="parents">${ICON.lock} Eltern</button>`}</div>`;
+}
+
+/* ---------- Startseite ---------- */
+function viewHome() {
+  view = 'home'; onKey = null; game = null; task = null;
+  const st = S.settings, today = S.days[dayKey()];
+  const rounds = today ? today.rounds : [];
+  const best = rounds.reduce((m, r) => (!m || r.correct > m.correct || (r.correct === m.correct && r.score > m.score)) ? r : m, null);
+  const days = Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - 6 + i); return d; });
+  const wd = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+  const sk = streak();
+  const dateTxt = new Date().toLocaleDateString('de-AT', { weekday: 'long', day: 'numeric', month: 'long' });
+  const newCut = new Date(); newCut.setDate(newCut.getDate() - 14);
+  const kaps = KAPITEL.map(k => {
+    const ts = TOPICS.filter(t => t.kapitel === k.id); if (!ts.length) return '';
+    return `<div class="kap"><h3>${esc(k.title)}</h3><div class="tiles">${ts.map(t => {
+      const p = S.topics[t.id]; const isNew = t.neu && new Date(t.neu) >= newCut;
+      return `<button class="tile ${isNew ? 'new' : ''}" data-act="topic" data-id="${t.id}">${isNew ? '<span class="badge">Neu</span>' : ''}<b>${esc(t.title)}</b><span class="bsp">${esc(t.bsp || '')}</span>${stars(p ? starsFor(p.best) : 0)}</button>`;
+    }).join('')}</div></div>`;
+  }).join('');
+  app().innerHTML = topBar(false) + `
+    <div class="hello"><h1>Hallo${st.name ? ' ' + esc(st.name) : ''}!</h1><p>${esc(dateTxt)}</p></div>
+    <div class="home">
+      <section class="sheet blitz">
+        <h2>Einmaleins-Blitz</h2>
+        <div class="sub num">${st.count} Rechnungen · ${st.seconds} Sekunden pro Rechnung</div>
+        <div class="bigx num">7 · 8 = <span>?</span></div>
+        ${best ? `<div class="status done">${ICON.check.replace('<svg', '<svg width="22" height="22"')} Heute geschafft: ${best.correct} von ${best.total} richtig</div>` : `<div class="status">Heute noch offen</div>`}
+        <div class="week">${days.map((d, i) => `<div class="day"><div class="dot ${S.days[dayKey(d)] ? 'on' : ''} ${i === 6 ? 'today' : ''}">${S.days[dayKey(d)] ? ICON.check : ''}</div>${wd[d.getDay()]}</div>`).join('')}</div>
+        <div class="streak">${sk > 1 ? `${sk} Tage hintereinander geübt. Weiter so!` : sk === 1 ? 'Ein Tag geschafft. Morgen wieder?' : 'Starte deine Serie heute!'}</div>
+        <button class="go" data-act="play">${best ? 'Nochmal spielen' : 'Los geht’s'}</button>
+      </section>
+      <section class="sheet stoff">
+        <h2>Schulstoff</h2>
+        <p class="lead">Such dir ein Thema aus. Ohne Zeitdruck, du hast zwei Versuche.</p>
+        ${kaps}
+        ${TOPICS.some(t => t.kapitel === 'hausuebung') ? '' : '<div class="hint">Hier erscheinen bald Übungen zu dem, was ihr gerade in der Schule macht.</div>'}
+      </section>
+    </div>`;
+}
+
+/* ---------- Einmaleins-Spiel ---------- */
+function makeFacts(n) {
+  const reihen = S.settings.reihen.length ? S.settings.reihen : [1,2,3,4,5,6,7,8,9,10];
+  const pool = new Map();
+  for (const a of reihen) for (let b = 1; b <= 10; b++) { const k = Math.min(a, b) + 'x' + Math.max(a, b); if (!pool.has(k)) pool.set(k, { a, b, k }); }
+  const items = [...pool.values()].map(f => {
+    const st = S.facts[f.k]; let w = 1;
+    if (f.a === 1 || f.b === 1) w = 0.25; else if (f.a === 10 || f.b === 10 || f.a === 2 || f.b === 2) w = 0.6;
+    if (st) w *= 1 + 3 * (st.w / (st.n + 1)); else w *= 1.3;
+    return { ...f, w };
+  });
+  const out = [];
+  while (out.length < n) {
+    let bag = items.filter(it => !out.some(o => o.k === it.k));
+    if (!bag.length) bag = items.filter(it => out[out.length - 1].k !== it.k);
+    const total = bag.reduce((s, it) => s + it.w, 0); let r = Math.random() * total;
+    const f = bag.find(it => (r -= it.w) <= 0) || bag[bag.length - 1];
+    out.push(f);
+  }
+  return out.map(f => {
+    let [a, b] = Math.random() < 0.5 ? [f.a, f.b] : [f.b, f.a];
+    if (reihen.length === 1) [a, b] = [f.a === reihen[0] ? f.b : f.a, reihen[0]];
+    if (S.settings.divisions && Math.random() < 0.35) return { k: f.k, txt: `${a * b} : ${b}`, ans: a };
+    return { k: f.k, txt: `${a} · ${b}`, ans: a * b };
+  });
+}
+function padHTML(ok = 'OK') {
+  return `<div class="pad" id="pad">${[1,2,3,4,5,6,7,8,9].map(n => `<button class="key" data-k="${n}">${n}</button>`).join('')}<button class="key key-del" data-k="del" aria-label="Löschen">⌫</button><button class="key" data-k="0">0</button><button class="key key-ok" data-k="ok">${ok}</button></div>`;
+}
+function startGame() {
+  view = 'game';
+  game = { probs: makeFacts(S.settings.count), i: 0, input: '', score: 0, combo: 0, bestCombo: 0, results: [], locked: true, token: 0 };
+  app().innerHTML = `<div class="play">
+    <div class="gbar"><button class="chip" data-act="home">${ICON.back} Beenden</button><div class="sp"></div>
+      <div class="progress" id="prog"></div><div class="sp"></div><div class="score num" id="score">0 Punkte</div></div>
+    <div class="gmain">
+      <div class="stage" id="stage"><div class="timer"><b id="bar"></b></div>
+        <div class="task num" id="task"></div><div class="say" id="say"></div><div id="combo"></div>
+        <div class="cover num" id="cover">3</div></div>
+      ${padHTML()}
+    </div></div>`;
+  onKey = gameKey; drawProgress();
+  let c = 3; const cov = $('#cover'); sound('tick');
+  const tickDown = () => {
+    if (!game || view !== 'game') return;
+    c--; if (c > 0) { cov.textContent = c; sound('tick'); setTimeout(tickDown, 650); }
+    else if (c === 0) { cov.textContent = 'Los!'; setTimeout(tickDown, 500); }
+    else { cov.remove(); nextProblem(); }
+  };
+  setTimeout(tickDown, 650);
+}
+function drawProgress() {
+  $('#prog').innerHTML = game.probs.map((p, i) => { const r = game.results[i]; return `<i class="${r ? (r.ok ? 'ok' : 'no') : i === game.i ? 'cur' : ''}"></i>`; }).join('');
+  $('#score').textContent = game.score + ' Punkte';
+}
+function drawTask(state) {
+  const p = game.probs[game.i];
+  let box = esc(game.input) || '&nbsp;';
+  if (state === 'bad') box = (game.input ? `<s>${esc(game.input)}</s>` : '') + p.ans;
+  $('#task').innerHTML = `<span>${p.txt} =</span><span class="ans">${box}</span>`;
+}
+function nextProblem() {
+  if (!game) return;
+  if (game.i >= game.probs.length) return finishGame();
+  game.input = ''; game.locked = false; const tk = ++game.token;
+  $('#stage').className = 'stage'; $('#say').textContent = ''; $('#say').className = 'say'; $('#combo').innerHTML = '';
+  drawTask(); drawProgress();
+  const bar = $('#bar'), dur = S.settings.seconds * 1000; game.t0 = performance.now();
+  const loop = () => {
+    if (!game || game.locked || tk !== game.token) return;
+    const el = performance.now() - game.t0, left = Math.max(0, 1 - el / dur);
+    bar.style.transform = `scaleX(${left})`; bar.classList.toggle('late', left < 0.34);
+    if (el >= dur) return answer(true);
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}
+function gameKey(k) {
+  if (!game || game.locked) return;
+  const p = game.probs[game.i];
+  if (k === 'del') game.input = game.input.slice(0, -1);
+  else if (k === 'ok') { if (game.input) answer(false); return; }
+  else if (game.input.length < 3) game.input += k;
+  drawTask();
+  if (game.input.length >= String(p.ans).length) answer(false);
+}
+function answer(timeout) {
+  game.locked = true;
+  const p = game.probs[game.i], dur = S.settings.seconds * 1000;
+  const ms = Math.min(dur, performance.now() - game.t0);
+  const ok = !timeout && Number(game.input) === p.ans;
+  const f = S.facts[p.k] || (S.facts[p.k] = { n: 0, w: 0 }); f.n++;
+  const say = $('#say');
+  if (ok) {
+    game.combo++; game.bestCombo = Math.max(game.bestCombo, game.combo);
+    let pts = 10 + Math.round(10 * (1 - ms / dur)); if (game.combo >= 3) pts += 5;
+    game.score += pts; if (f.w > 0) f.w = Math.max(0, f.w - 0.5);
+    $('#stage').className = 'stage good'; say.className = 'say good';
+    say.textContent = pick(['Richtig!', 'Super!', 'Toll!', 'Blitzschnell!', 'Genau!']) + `  +${pts}`;
+    if (game.combo >= 3) $('#combo').innerHTML = `<span class="combo">${game.combo} richtig in Folge</span>`;
+    drawTask('good'); sound('good');
+  } else {
+    game.combo = 0; f.w++;
+    $('#stage').className = 'stage bad'; say.className = 'say bad';
+    say.textContent = timeout ? 'Zeit vorbei! So geht’s:' : 'Knapp daneben! So geht’s:';
+    drawTask('bad'); sound('bad');
+  }
+  game.results.push({ p, ok, given: game.input, timeout });
+  drawProgress();
+  const tk = game.token;
+  setTimeout(() => { if (game && tk === game.token) { game.i++; nextProblem(); } }, ok ? 650 : 1800);
+}
+function finishGame() {
+  const g = game, correct = g.results.filter(r => r.ok).length, total = g.results.length;
+  const dk = dayKey(); const day = S.days[dk] || (S.days[dk] = { rounds: [] });
+  const prevBest = Math.max(0, ...Object.values(S.days).flatMap(d => d.rounds.map(r => r.score)));
+  day.rounds.push({ t: Date.now(), correct, total, score: g.score, seconds: S.settings.seconds });
+  save();
+  const ratio = correct / total, n = starsFor(ratio);
+  const wrong = g.results.filter(r => !r.ok);
+  view = 'result'; onKey = k => { if (k === 'ok') startGame(); };
+  if (n >= 2) sound('win');
+  const headline = n === 3 ? 'Fantastisch!' : n === 2 ? 'Sehr gut!' : n === 1 ? 'Gut gemacht!' : 'Dranbleiben!';
+  app().innerHTML = `<div class="play"><div class="result">
+    ${stars(n)}
+    <h1>${headline}</h1>
+    <div class="big num">${correct} von ${total} richtig · ${g.score} Punkte</div>
+    ${g.score > prevBest && prevBest > 0 ? '<div class="record">Neuer Punkte-Rekord!</div>' : ''}
+    ${g.bestCombo >= 3 ? `<div>Längste Serie: <b>${g.bestCombo}</b> richtig hintereinander</div>` : ''}
+    ${wrong.length ? `<p><b>Diese üben wir noch:</b></p><div class="facts num">${wrong.map(r => `<span>${r.p.txt} = ${r.p.ans}</span>`).join('')}</div>` : '<p><b>Alles richtig!</b></p>'}
+    <div class="row"><button class="go" data-act="play">Nochmal</button><button class="ghost" data-act="home">Zur Übersicht</button></div>
+  </div></div>`;
+  game = null;
+}
+
+/* ---------- Schulstoff ---------- */
+function startTopic(id) {
+  const topic = TOPICS.find(t => t.id === id); if (!topic) return viewHome();
+  const n = topic.count || 8, probs = [], seen = new Set();
+  for (let guard = 0; probs.length < n && guard < 300; guard++) {
+    const p = topic.make(); const key = JSON.stringify([p.text, p.parts, p.rows]);
+    if (!seen.has(key) || guard > 200) { seen.add(key); probs.push(p); }
+  }
+  task = { topic, probs, i: 0, points: 0 };
+  view = 'task'; onKey = taskKey; setupProblem();
+}
+function setupProblem() {
+  const p = task.probs[task.i];
+  task.tries = 0; task.state = 'ask'; task.marks = null; task.msg = ''; task.chosen = null;
+  if (p.kind === 'fields') { task.vals = p.parts.filter(x => typeof x === 'object').map(() => ''); task.act = 0; }
+  if (p.kind === 'written') {
+    const ans = String(p.answer);
+    const rowsS = p.op === '·' ? [p.rows[0] + '·' + p.rows[1]] : p.rows.map(String);
+    const W = Math.max(...rowsS.map(s => s.length), ans.length) + (p.op === '·' ? 0 : 1);
+    task.W = W; task.R = p.op === '·' ? Math.min(W, ans.length + 1) : W;
+    task.vals = Array(task.R).fill(''); task.cur = task.R - 1; task.carry = Array(W).fill(0);
+  }
+  drawTaskView();
+}
+function writtenHTML(p) {
+  const W = task.W, cols = W + (p.op === '·' ? 0 : 1);
+  const cells = [];
+  const pushRow = (str, op, cls = '') => {
+    const s = String(str); const lead = cols - s.length - (op ? 1 : 0);
+    if (op) cells.push(`<div class="${cls}">${op === '-' ? '−' : op}</div>`);
+    for (let i = 0; i < lead; i++) cells.push(`<div class="${cls}"></div>`);
+    for (const ch of s) cells.push(`<div class="${cls}">${ch === '·' ? '·' : ch}</div>`);
+  };
+  if (p.op === '·') pushRow(p.rows[0] + '·' + p.rows[1], null);
+  else p.rows.forEach((r, i) => { if (i === p.rows.length - 1) { const s = String(r); cells.push(`<div>${p.op === '-' ? '−' : '+'}</div>`); for (let j = 0; j < cols - 1 - s.length; j++) cells.push('<div></div>'); for (const ch of s) cells.push(`<div>${ch}</div>`); } else pushRow(r, null); });
+  if (p.op !== '·') {
+    cells.push('<div class="cr"></div>');
+    for (let i = 0; i < W; i++) cells.push(`<div class="cr ${task.carry[i] ? 'f' : ''}" data-act="carry" data-i="${i}">${task.carry[i] || ''}</div>`);
+  }
+  const lead = cols - task.R;
+  for (let i = 0; i < lead; i++) cells.push('<div class="rule"></div>');
+  for (let i = 0; i < task.R; i++) cells.push(`<div class="rule rc ${task.state === 'ask' && i === task.cur ? 'act' : ''}" data-act="cell" data-i="${i}">${esc(task.vals[i])}</div>`);
+  const cls = task.marks === true ? 'ok' : task.marks === false ? 'no' : '';
+  return `<div class="wr num ${cls}" style="grid-template-columns:repeat(${cols},var(--cell))">${cells.join('')}</div>
+    <div class="wrhelp">Rechne von rechts nach links. ${p.op !== '·' ? 'Tippe in die kleinen Kästchen für den Übertrag.' : 'Nebenrechnungen machst du auf einem Blatt.'}</div>`;
+}
+function partsHTML(p) {
+  let fi = 0;
+  return `<div class="line num">${p.parts.map(x => {
+    if (typeof x !== 'object') return `<span>${esc(x)}</span>`;
+    if (x.slot) return `<span class="fld slot ${task.marks ? (task.marks[0] ? 'ok' : 'no') : ''}">${esc(task.chosen || '')}&nbsp;</span>`;
+    const i = fi++; const m = task.marks ? (task.marks[i] ? 'ok' : 'no') : '';
+    return `<span class="fld ${task.state === 'ask' && i === task.act ? 'act' : ''} ${m}" data-act="fld" data-i="${i}">${fmt(task.vals[i]) || '&nbsp;'}</span>`;
+  }).join('')}</div>`;
+}
+function solutionText(p) {
+  if (p.kind === 'written') return fmt(p.answer);
+  if (p.kind === 'choice') return p.parts.map(x => typeof x === 'object' ? p.answer : x).join(' ');
+  return p.parts.map(x => typeof x === 'object' ? fmt(x.a) : x).join('');
+}
+function drawTaskView() {
+  const p = task.probs[task.i], t = task.topic;
+  let body = p.text ? `<div class="qtext">${esc(p.text)}</div>` : '';
+  if (p.kind === 'written') body += writtenHTML(p);
+  else body += partsHTML(p);
+  if (p.kind === 'choice') body += `<div class="choices">${p.options.map(o => `<button class="choice ${task.chosen === o && task.marks ? (task.marks[0] ? 'ok' : 'no') : ''}" data-act="choose" data-o="${esc(o)}">${esc(o)}</button>`).join('')}</div>`;
+  const sayCls = task.state === 'right' ? 'good' : task.msg ? 'bad' : '';
+  body += `<div class="say ${sayCls}" id="say">${esc(task.msg)}</div>`;
+  if (task.state === 'shown') body += `<div class="sol num">Lösung: ${esc(solutionText(p))}</div>`;
+  const done = task.state !== 'ask';
+  const stageCls = task.state === 'right' ? 'good' : task.state === 'shown' ? 'bad' : '';
+  app().innerHTML = `<div class="play">
+    <div class="gbar"><button class="chip" data-act="home">${ICON.back} ${esc(t.title)}</button><div class="sp"></div>
+      <div class="progress">${task.probs.map((_, i) => `<i class="${i < task.i ? 'ok' : i === task.i ? 'cur' : ''}"></i>`).join('')}</div></div>
+    <div class="gmain">
+      <div class="stage ${stageCls}" id="stage">${body}</div>
+      ${p.kind === 'choice' ? `<div class="next">${done ? '<button class="go" data-act="next">Weiter</button>' : ''}</div>` : padHTML(done ? 'Weiter' : 'Prüfen')}
+    </div></div>`;
+  if (done && p.kind !== 'choice') $('#pad').querySelectorAll('.key:not(.key-ok)').forEach(b => b.disabled = true);
+}
+function taskKey(k) {
+  const p = task.probs[task.i];
+  if (task.state !== 'ask') { if (k === 'ok') nextTask(); return; }
+  if (k === 'ok') return checkTask();
+  if (p.kind === 'fields') {
+    const v = task.vals[task.act];
+    if (k === 'del') task.vals[task.act] = v.slice(0, -1);
+    else if (v.length < 9) task.vals[task.act] = (v === '0' ? '' : v) + k;
+  } else if (p.kind === 'written') {
+    if (k === 'del') {
+      if (task.vals[task.cur]) task.vals[task.cur] = '';
+      else if (task.cur < task.R - 1) { task.cur++; task.vals[task.cur] = ''; }
+    } else { task.vals[task.cur] = k; if (task.cur > 0) task.cur--; }
+  } else return;
+  task.marks = null; task.msg = '';
+  drawTaskView();
+}
+const norm = s => String(s).replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+function checkTask(choice) {
+  const p = task.probs[task.i];
+  let ok, marks;
+  if (p.kind === 'fields') {
+    if (task.vals.some(v => v === '')) { task.act = task.vals.findIndex(v => v === ''); task.msg = 'Fülle zuerst alle Kästchen aus.'; return drawTaskView(); }
+    const ans = p.parts.filter(x => typeof x === 'object');
+    marks = ans.map((a, i) => norm(task.vals[i]) === norm(a.a)); ok = marks.every(Boolean);
+  } else if (p.kind === 'written') {
+    const s = task.vals.join('|');
+    if (!task.vals.some(Boolean)) { task.msg = 'Schreib dein Ergebnis in die Kästchen.'; return drawTaskView(); }
+    const first = task.vals.findIndex(Boolean);
+    const digits = task.vals.slice(first);
+    ok = !digits.some(d => d === '') && norm(digits.join('')) === norm(p.answer); marks = ok;
+  } else {
+    task.chosen = choice; ok = choice === p.answer; marks = [ok];
+  }
+  task.marks = marks; task.tries++;
+  if (ok) { task.state = 'right'; task.points += task.tries === 1 ? 1 : 0.5; task.msg = pick(['Richtig!', 'Super gemacht!', 'Genau so!', 'Perfekt!']); sound('good'); }
+  else if (task.tries < 2) { task.msg = 'Fast! Schau nochmal genau hin.'; sound('bad'); }
+  else { task.state = 'shown'; task.msg = 'Nicht ganz. Schau dir die Lösung an:'; sound('bad'); }
+  drawTaskView();
+  if (!ok && task.state === 'ask') { const st = $('#stage'); st.classList.add('shake'); }
+}
+function nextTask() {
+  task.i++;
+  if (task.i < task.probs.length) return setupProblem();
+  const t = task.topic, total = task.probs.length, ratio = task.points / total, n = starsFor(ratio);
+  const rec = S.topics[t.id] || (S.topics[t.id] = { sessions: 0, best: 0 });
+  rec.sessions++; rec.best = Math.max(rec.best, ratio); rec.last = dayKey(); save();
+  if (n >= 2) sound('win');
+  view = 'result'; onKey = k => { if (k === 'ok') startTopic(t.id); };
+  const pts = String(task.points).replace('.', ',');
+  app().innerHTML = `<div class="play"><div class="result">
+    ${stars(n)}<h1>${n === 3 ? 'Ausgezeichnet!' : n === 2 ? 'Sehr gut!' : n === 1 ? 'Gut gemacht!' : 'Übung macht den Meister!'}</h1>
+    <div class="big num">${esc(t.title)}: ${pts} von ${total} Punkten</div>
+    <p>Beim ersten Versuch richtig gibt einen Punkt, beim zweiten einen halben.</p>
+    <div class="row"><button class="go" data-act="topic" data-id="${t.id}">Nochmal</button><button class="ghost" data-act="home">Zur Übersicht</button></div>
+  </div></div>`;
+  task = null;
+}
+
+/* ---------- Eltern ---------- */
+function viewParents() {
+  view = 'parents'; onKey = null;
+  const st = S.settings;
+  const dayRows = Object.keys(S.days).sort().reverse().slice(0, 14).map(k => {
+    const rs = S.days[k].rounds; const b = rs.reduce((m, r) => r.correct / r.total > m ? r.correct / r.total : m, 0);
+    return `<tr><td>${new Date(k + 'T12:00').toLocaleDateString('de-AT', { weekday: 'short', day: 'numeric', month: 'numeric' })}</td><td>${rs.length}</td><td>${rs.map(r => r.correct + '/' + r.total).join(', ')}</td><td>${Math.round(b * 100)} %</td></tr>`;
+  }).join('');
+  const weak = Object.entries(S.facts).filter(([, f]) => f.w > 0).sort((a, b) => b[1].w - a[1].w).slice(0, 10)
+    .map(([k, f]) => `<span>${k.replace('x', ' · ')} = ${k.split('x').reduce((x, y) => x * y, 1)}</span>`).join('');
+  const topicRows = TOPICS.filter(t => S.topics[t.id]).map(t => { const r = S.topics[t.id]; return `<tr><td>${esc(t.title)}</td><td>${r.sessions}</td><td>${Math.round(r.best * 100)} %</td><td>${r.last || ''}</td></tr>`; }).join('');
+  app().innerHTML = topBar(true) + `<div class="par">
+    <h1>Für Eltern</h1>
+    <section class="sheet form">
+      <label for="name">Name des Kindes <input type="text" id="name" value="${esc(st.name)}" placeholder="z. B. Lena" autocomplete="off"></label>
+      <label for="count">Rechnungen pro Runde: <span id="countV">${st.count}</span><input type="range" id="count" min="10" max="15" value="${st.count}"></label>
+      <label for="secs">Sekunden pro Rechnung: <span id="secsV">${st.seconds}</span><input type="range" id="secs" min="2" max="10" value="${st.seconds}"><small>3 Sekunden ist das Spielziel. Am Anfang helfen 5 bis 6 Sekunden.</small></label>
+      <label class="check" for="divs"><input type="checkbox" id="divs" ${st.divisions ? 'checked' : ''}> Auch Umkehraufgaben (z. B. 56 : 7) mischen</label>
+      <div><b>Welche Reihen?</b> <small>(keine ausgewählt = alle)</small><div class="reihen" style="margin-top:8px">${[1,2,3,4,5,6,7,8,9,10].map(r => `<button class="${st.reihen.includes(r) ? 'on' : ''}" data-act="reihe" data-r="${r}">${r}</button>`).join('')}</div></div>
+    </section>
+    <section class="sheet"><h2 style="font-size:1.3rem;margin-bottom:10px">Einmaleins der letzten Tage</h2>
+      ${dayRows ? `<div class="tbl"><table class="num"><tr><th>Tag</th><th>Runden</th><th>Richtig</th><th>Beste</th></tr>${dayRows}</table></div>` : '<p>Noch keine Runden gespielt.</p>'}
+      ${weak ? `<h3 style="font-size:1.1rem;margin:16px 0 8px">Am häufigsten falsch</h3><div class="facts num" style="justify-content:flex-start">${weak}</div><p><small>Diese Rechnungen kommen im Spiel automatisch öfter dran.</small></p>` : ''}
+    </section>
+    <section class="sheet"><h2 style="font-size:1.3rem;margin-bottom:10px">Schulstoff</h2>
+      ${topicRows ? `<div class="tbl"><table class="num"><tr><th>Thema</th><th>Runden</th><th>Bestes</th><th>Zuletzt</th></tr>${topicRows}</table></div>` : '<p>Noch keine Themen geübt.</p>'}
+    </section>
+    <section class="sheet"><p style="margin-top:0"><small>Der Fortschritt wird nur auf diesem Gerät im Browser gespeichert.</small></p>
+      <div id="resetBox"><button class="ghost danger" data-act="reset">Fortschritt löschen</button></div></section>
+  </div>`;
+  const bind = (id, fn) => $('#' + id).addEventListener('input', e => { fn(e.target); save(); });
+  bind('name', el => st.name = el.value.trim().slice(0, 30));
+  bind('count', el => { st.count = +el.value; $('#countV').textContent = el.value; });
+  bind('secs', el => { st.seconds = +el.value; $('#secsV').textContent = el.value; });
+  bind('divs', el => st.divisions = el.checked);
+}
+
+/* ---------- Eingaben ---------- */
+function act(el) {
+  const a = el.dataset.act;
+  if (a === 'home') { if (game) game.token++; game = null; return viewHome(); }
+  if (a === 'play') return startGame();
+  if (a === 'topic') return startTopic(el.dataset.id);
+  if (a === 'parents') return viewParents();
+  if (a === 'sound') { S.settings.sound = !S.settings.sound; save(); el.innerHTML = S.settings.sound ? ICON.sound : ICON.mute; return; }
+  if (a === 'next') return nextTask();
+  if (a === 'choose' && task && task.state === 'ask') return checkTask(el.dataset.o);
+  if (a === 'fld' && task && task.state === 'ask') { task.act = +el.dataset.i; return drawTaskView(); }
+  if (a === 'cell' && task && task.state === 'ask') { task.cur = +el.dataset.i; return drawTaskView(); }
+  if (a === 'carry' && task && task.state === 'ask') { const i = +el.dataset.i; task.carry[i] = (task.carry[i] + 1) % 3; return drawTaskView(); }
+  if (a === 'reihe') { const r = +el.dataset.r, R = S.settings.reihen; S.settings.reihen = R.includes(r) ? R.filter(x => x !== r) : [...R, r].sort((x, y) => x - y); el.classList.toggle('on'); save(); return; }
+  if (a === 'reset') { $('#resetBox').innerHTML = '<p><b>Wirklich alles löschen?</b> Einstellungen bleiben erhalten.</p><div class="row" style="justify-content:flex-start"><button class="ghost danger" data-act="reset2">Ja, löschen</button><button class="ghost" data-act="parents">Abbrechen</button></div>'; return; }
+  if (a === 'reset2') { S = { ...fresh(), settings: S.settings }; save(); return viewParents(); }
+}
+function press(k) { if (onKey) onKey(k); }
+document.addEventListener('pointerdown', e => {
+  const key = e.target.closest('[data-k]');
+  if (key && !key.disabled) { e.preventDefault(); key.classList.add('hit'); setTimeout(() => key.classList.remove('hit'), 110); press(key.dataset.k); }
+});
+document.addEventListener('click', e => {
+  const key = e.target.closest('[data-k]');
+  if (key) { if (e.detail === 0 && !key.disabled) press(key.dataset.k); return; }
+  const el = e.target.closest('[data-act]'); if (el) act(el);
+});
+document.addEventListener('keydown', e => {
+  if (e.target.matches && e.target.matches('input')) return;
+  if (/^[0-9]$/.test(e.key)) press(e.key);
+  else if (e.key === 'Backspace') { e.preventDefault(); press('del'); }
+  else if (e.key === 'Enter') { if (document.activeElement && document.activeElement.matches('button:not([data-k])')) return; e.preventDefault(); press('ok'); }
+  else if (task && task.state === 'ask' && ['<', '>', '='].includes(e.key) && task.probs[task.i].kind === 'choice') checkTask(e.key);
+});
+viewHome();
+</script>
+
+<script>
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
+</script>
+</body>
+</html>
