@@ -424,6 +424,221 @@ const TOPICS = [
 ];
 
 /* =====================================================================
+   AUS DER HAUSÜBUNG – nach Fotos aus dem Mathebuch (Stand 2026-12-02)
+   Zahlenraum bis 10 000
+   ===================================================================== */
+const roundTo = (n, p) => Math.round(n / p) * p;
+const P4 = [{ k: 'Z', n: 'Zehner', v: 10 }, { k: 'H', n: 'Hunderter', v: 100 }, { k: 'T', n: 'Tausender', v: 1000 }];
+Object.assign(Gen, {
+  zerlegen10k() {
+    return () => {
+      const d = [rnd(1, 9), Math.random() < 0.25 ? 0 : rnd(1, 9), Math.random() < 0.25 ? 0 : rnd(1, 9), rnd(0, 9)];
+      const n = d[0] * 1000 + d[1] * 100 + d[2] * 10 + d[3];
+      if (Math.random() < 0.5) {
+        const desc = ['T', 'H', 'Z', 'E'].map((k, i) => d[i] ? `${d[i]} ${k}` : '').filter(Boolean).join('  ');
+        return { kind: 'fields', text: 'Schreibe als Zahl:', parts: [desc + ' = ', { a: n }] };
+      }
+      return { kind: 'fields', text: 'Zerlege die Zahl:', parts: [fmt(n) + ' = ', { a: d[0] }, ' T ', { a: d[1] }, ' H ', { a: d[2] }, ' Z ', { a: d[3] }, ' E'] };
+    };
+  },
+  nachbarn10k() {
+    return () => {
+      const r = Math.random();
+      if (r < 0.3) { const n = pick([rnd(1, 9) * 1000, rnd(11, 99) * 100, rnd(1001, 9998)]); return { kind: 'fields', text: 'Vorgänger und Nachfolger:', parts: [{ a: n - 1 }, ' – ' + fmt(n) + ' – ', { a: n + 1 }] }; }
+      const p = pick(P4); let n; do { n = rnd(1001, 9989); } while (n % p.v === 0 || n + p.v > 10000);
+      const lo = Math.floor(n / p.v) * p.v;
+      return { kind: 'fields', text: `Nachbar${p.n.toLowerCase()}:`, parts: [{ a: lo }, ' < ' + fmt(n) + ' < ', { a: lo + p.v }] };
+    };
+  },
+  ergaenzen10k() {
+    return () => {
+      const p = pick([100, 1000]); let n; do { n = rnd(1, 99) * (p === 100 ? 10 : 10 * rnd(1, 10)) + rnd(0, 9) * (p === 1000 ? 10 : 0); } while (n % p === 0 || n > 9900 || n < 100);
+      const up = Math.ceil(n / p) * p, down = Math.floor(n / p) * p;
+      return Math.random() < 0.5
+        ? { kind: 'fields', text: `Vor zum nächsten ${p === 100 ? 'Hunderter' : 'Tausender'}:`, parts: [fmt(n) + ' + ', { a: up - n }, ' = ' + fmt(up)] }
+        : { kind: 'fields', text: `Zurück zum ${p === 100 ? 'Hunderter' : 'Tausender'}:`, parts: [fmt(n) + ' − ', { a: n - down }, ' = ' + fmt(down)] };
+    };
+  },
+  tausender() {
+    return () => {
+      const T = rnd(1, 9) * 1000, k = rnd(1, 9), v = Math.random();
+      if (v < 0.25) return { kind: 'fields', parts: [`${fmt(T)} − ${k} = `, { a: T - k }] };
+      if (v < 0.5) { const a = T - rnd(1, 9), b = rnd(2, 12); return { kind: 'fields', parts: [`${fmt(a)} + ${b} = `, { a: a + b }] }; }
+      if (v < 0.75) { const a = T + rnd(1, 9), b = rnd(2, 12); return { kind: 'fields', parts: [`${fmt(a)} − ${b} = `, { a: a - b }] }; }
+      const a = T - rnd(1, 9) * 10; return { kind: 'fields', parts: [`${fmt(a)} + `, { a: T - a }, ' = ' + fmt(T)] };
+    };
+  },
+  kopf10k() {
+    return () => {
+      const v = Math.random();
+      if (v < 0.35) { const a = rnd(10, 89) * 100, b = rnd(1, 99 - a / 100) * 100; return Math.random() < 0.5 ? { kind: 'fields', parts: [`${fmt(a)} + ${fmt(b)} = `, { a: a + b }] } : { kind: 'fields', parts: [`${fmt(a + b)} − ${fmt(b)} = `, { a: a }] }; }
+      if (v < 0.7) { const a = rnd(100, 980) * 10, b = rnd(1, 9) * 10; return Math.random() < 0.5 ? { kind: 'fields', parts: [`${fmt(a)} + ${b} = `, { a: a + b }] } : { kind: 'fields', parts: [`${fmt(a)} − ${b} = `, { a: a - b }] }; }
+      const a = rnd(1, 8) * 1000 + rnd(1, 9) * 100, b = rnd(1, 9) * 100 + rnd(1, 9) * 10;
+      return Math.random() < 0.5 ? { kind: 'fields', parts: [`${fmt(a)} + ${b} = `, { a: a + b }] } : { kind: 'fields', parts: [`${fmt(a)} − ${b} = `, { a: a - b }] };
+    };
+  },
+  runden10k() {
+    return () => { const p = pick(P4); const n = rnd(1001, 9499); return { kind: 'fields', text: `Runde auf ${p.n}:`, parts: [fmt(n) + ' ≈ ', { a: roundTo(n, p.v) }] }; };
+  },
+  vergleich10k() {
+    return () => {
+      if (Math.random() < 0.5) {
+        const a = rnd(1000, 9999); let b = pick([a + rnd(1, 9), a - rnd(1, 9), a + rnd(1, 9) * 100, a - rnd(1, 9) * 10, Number(String(a).split('').reverse().join('')), a]);
+        if (b < 1000 || b > 9999) b = a + 1;
+        return { kind: 'choice', text: 'Setze <, > oder = ein.', parts: [fmt(a), { slot: 1 }, fmt(b)], options: ['<', '=', '>'], answer: a < b ? '<' : a > b ? '>' : '=' };
+      }
+      const x = rnd(2, 9), y = rnd(2, 9), z = Math.random() < 0.5 ? 10 : 1;
+      let L, R, l, r;
+      if (Math.random() < 0.4) { L = `${x} · ${y * z}`; R = `${y} · ${x * z}`; l = x * y * z; r = l; }
+      else { const u = rnd(2, 9), w = rnd(2, 9); L = `${x} · ${y * z}`; R = `${u} · ${w * z}`; l = x * y * z; r = u * w * z; }
+      return { kind: 'choice', text: 'Setze <, > oder = ein.', parts: [L, { slot: 1 }, R], options: ['<', '=', '>'], answer: l < r ? '<' : l > r ? '>' : '=' };
+    };
+  },
+  ueberschlag() {
+    return () => {
+      const plus = Math.random() < 0.5; let a = rnd(1000, 6999), b = rnd(300, 2999);
+      if (!plus && b > a) [a, b] = [b, a];
+      const ra = roundTo(a, 100), rb = roundTo(b, 100);
+      return { kind: 'fields', text: 'Überschlag: Runde beide Zahlen auf Hunderter und rechne.', parts: [`${fmt(a)} ${plus ? '+' : '−'} ${fmt(b)} ≈ `, { a: plus ? ra + rb : ra - rb }] };
+    };
+  },
+  ziffern() {
+    return () => {
+      for (;;) {
+        const plus = Math.random() < 0.5; let a = rnd(1000, 6999), b = rnd(1000, 2999);
+        if (!plus && b > a) [a, b] = [b, a];
+        const c = plus ? a + b : a - b; if (c > 9999 || c < 100) continue;
+        const nums = [String(a), String(b), String(c)]; const which = rnd(0, 1), pos = rnd(0, 3);
+        const digit = nums[which][pos]; if (pos === 0 && digit === '0') continue;
+        const s = nums[which];
+        const parts = which === 0
+          ? [s.slice(0, pos), { a: digit }, s.slice(pos + 1) + ` ${plus ? '+' : '−'} ${nums[1]} = ${nums[2]}`]
+          : [nums[0] + ` ${plus ? '+' : '−'} ` + s.slice(0, pos), { a: digit }, s.slice(pos + 1) + ` = ${nums[2]}`];
+        return { kind: 'fields', text: 'Welche Ziffer fehlt?', parts: parts.filter(x => x !== '') };
+      }
+    };
+  },
+  zehnerzahlen() {
+    return () => {
+      const a = rnd(2, 9), b = rnd(2, 9), v = rnd(0, 3);
+      if (v === 0) return { kind: 'fields', parts: [`${a * 10} · ${b} = `, { a: a * b * 10 }] };
+      if (v === 1) return { kind: 'fields', parts: [`${b} · ${a * 10} = `, { a: a * b * 10 }] };
+      if (v === 2) return { kind: 'fields', parts: [`${a * b * 10} : ${a * 10} = `, { a: b }] };
+      return { kind: 'fields', parts: [`${a * b * 10} : ${a} = `, { a: b * 10 }] };
+    };
+  },
+  faktor() {
+    return () => { const a = rnd(2, 10), b = rnd(2, 10); return Math.random() < 0.5 ? { kind: 'fields', text: 'Welche Zahl fehlt?', parts: [`${a} · `, { a: b }, ` = ${a * b}`] } : { kind: 'fields', text: 'Welche Zahl fehlt?', parts: [{ a: a }, ` · ${b} = ${a * b}`] }; };
+  },
+  restEinmaleins() {
+    return () => { const d = rnd(2, 9), q = rnd(1, 9), r = rnd(1, d - 1); return { kind: 'fields', parts: [`${d * q + r} : ${d} = `, { a: q }, ' R ', { a: r }] }; };
+  },
+  laengenPlus() {
+    return () => {
+      if (Math.random() < 0.5) { const a = rnd(11, 49), b = rnd(11, 49), s = a + b; return { kind: 'fields', parts: [`${a} mm + ${b} mm = `, { a: Math.floor(s / 10) }, ' cm ', { a: s % 10 }, ' mm'] }; }
+      const a = rnd(110, 480), b = rnd(20, 280), s = a + b; return { kind: 'fields', parts: [`${a} cm + ${b} cm = `, { a: Math.floor(s / 100) }, ' m ', { a: s % 100 }, ' cm'] };
+    };
+  },
+  umfang() {
+    return () => {
+      const u = pick(['cm', 'm', 'mm']);
+      if (Math.random() < 0.35) { const s = rnd(3, 25); return { kind: 'fields', text: `Ein Quadrat hat die Seitenlänge ${s} ${u}. Wie groß ist der Umfang?`, parts: ['u = ', { a: 4 * s }, ' ' + u] }; }
+      if (Math.random() < 0.2) { const s = rnd(3, 25); return { kind: 'fields', text: `Ein Quadrat hat einen Umfang von ${4 * s} ${u}. Wie lang ist eine Seite?`, parts: ['a = ', { a: s }, ' ' + u] }; }
+      const a = rnd(4, 30), b = rnd(2, a - 1); return { kind: 'fields', text: `Ein Rechteck ist ${a} ${u} lang und ${b} ${u} breit. Wie groß ist der Umfang?`, parts: ['u = ', { a: 2 * (a + b) }, ' ' + u] };
+    };
+  }
+});
+
+KAPITEL.unshift(
+  { id: 'hue-zahlen', title: 'Hausübung: Zahlen bis 10 000' },
+  { id: 'hue-rechnen', title: 'Hausübung: Rechnen' },
+  { id: 'hue-groessen', title: 'Hausübung: Größen und Sachaufgaben' }
+);
+const HUE = '2026-12-02';
+TOPICS.push(
+  { id: 'h-zerlegen', kapitel: 'hue-zahlen', neu: HUE, title: 'Zahlen zerlegen', bsp: '4 528 = 4 T 5 H 2 Z 8 E', count: 8, make: Gen.zerlegen10k() },
+  { id: 'h-nachbarn', kapitel: 'hue-zahlen', neu: HUE, title: 'Nachbarzahlen', bsp: '2 300 < 2 387 < 2 400', count: 8, make: Gen.nachbarn10k() },
+  { id: 'h-vorzurueck', kapitel: 'hue-zahlen', neu: HUE, title: 'Vor und zurück', bsp: '5 070 + 30 = 5 100', count: 8, make: Gen.ergaenzen10k() },
+  { id: 'h-tausender', kapitel: 'hue-zahlen', neu: HUE, title: 'Rund um den Tausender', bsp: '2 000 − 5,  1 997 + 4', count: 10, make: Gen.tausender() },
+  { id: 'h-runden', kapitel: 'hue-zahlen', neu: HUE, title: 'Runden', bsp: '6 742 ≈ 6 700', count: 8, make: Gen.runden10k() },
+  { id: 'h-vergleich', kapitel: 'hue-zahlen', neu: HUE, title: 'Vergleichen', bsp: '4 · 30 = 40 · 3', count: 8, make: Gen.vergleich10k() },
+
+  { id: 'h-kopf', kapitel: 'hue-rechnen', neu: HUE, title: 'Kopfrechnen', bsp: '4 200 + 800,  5 920 − 20', count: 10, make: Gen.kopf10k() },
+  { id: 'h-ueberschlag', kapitel: 'hue-rechnen', neu: HUE, title: 'Überschlagen', bsp: '3 487 + 2 912 ≈ 6 400', count: 6, make: Gen.ueberschlag() },
+  { id: 'h-plus', kapitel: 'hue-rechnen', neu: HUE, title: 'Schriftlich addieren', bsp: '4 582 + 3 917', count: 6, make: Gen.written({ op: '+', len: [3, 4], max: 9999 }) },
+  { id: 'h-minus', kapitel: 'hue-rechnen', neu: HUE, title: 'Schriftlich subtrahieren', bsp: '7 240 − 3 865', count: 6, make: Gen.written({ op: '-', len: [3, 4] }) },
+  { id: 'h-ziffern', kapitel: 'hue-rechnen', neu: HUE, title: 'Fehlende Ziffern', bsp: '4☐72 + 2365 = 6837', count: 6, make: Gen.ziffern() },
+  { id: 'h-mal', kapitel: 'hue-rechnen', neu: HUE, title: 'Schriftlich multiplizieren', bsp: '368 · 4', count: 6, make: Gen.written({ op: '·', a: [102, 999], b: [2, 9], max: 9999 }) },
+  { id: 'h-durch', kapitel: 'hue-rechnen', neu: HUE, title: 'Schriftlich dividieren', bsp: '785 : 9 = 87 R 2', count: 6, make: Gen.divide({ a: [100, 999], b: [2, 9] }) },
+  { id: 'h-zehner', kapitel: 'hue-rechnen', neu: HUE, title: 'Mit Zehnerzahlen', bsp: '40 · 3,  540 : 90', count: 10, make: Gen.zehnerzahlen() },
+  { id: 'h-faktor', kapitel: 'hue-rechnen', neu: HUE, title: 'Fehlender Faktor', bsp: '7 · ☐ = 63', count: 10, make: Gen.faktor() },
+  { id: 'h-rest', kapitel: 'hue-rechnen', neu: HUE, title: 'Geteilt mit Rest', bsp: '38 : 7 = 5 R 3', count: 10, make: Gen.restEinmaleins() },
+
+  { id: 'h-laengen', kapitel: 'hue-groessen', neu: HUE, title: 'Längen', bsp: '15 mm + 32 mm = 4 cm 7 mm', count: 8, make: () => Math.random() < 0.5 ? Gen.laengenPlus()() : Gen.umwandeln([{ g: 'm', k: 'cm', f: 100 }, { g: 'cm', k: 'mm', f: 10 }, { g: 'dm', k: 'cm', f: 10 }, { g: 'km', k: 'm', f: 1000 }])() },
+  { id: 'h-gewichte', kapitel: 'hue-groessen', neu: HUE, title: 'Gewichte', bsp: '3 kg 30 dag = 330 dag', count: 8, make: Gen.umwandeln([{ g: 'kg', k: 'dag', f: 100 }, { g: 'dag', k: 'g', f: 10 }, { g: 'kg', k: 'g', f: 1000 }]) },
+  { id: 'h-geld', kapitel: 'hue-groessen', neu: HUE, title: 'Geld', bsp: '5 € 58 c = 558 c', count: 8, make: Gen.umwandeln([{ g: '€', k: 'c', f: 100 }]) },
+  { id: 'h-umfang', kapitel: 'hue-groessen', neu: HUE, title: 'Umfang', bsp: 'Rechteck 8 cm × 5 cm: u = 26 cm', count: 6, make: Gen.umfang() },
+  { id: 'h-sach', kapitel: 'hue-groessen', neu: HUE, title: 'Sachaufgaben', bsp: 'Rad, Reiskörner, Inlineskates …', count: 6, make: Gen.text([
+    { t: 'Moritz fährt mit dem Rad in 1 Stunde {a} km. Wie weit kommt er in {b} Stunden?', v: { a: [8, 16], b: [2, 5] }, ans: v => v.a * v.b, unit: 'km' },
+    { t: 'Ein Paar Inlineskates kostet {a} €. Wie viel kosten {b} Paar?', v: { a: [35, 95], b: [3, 9] }, ans: v => v.a * v.b, unit: '€' },
+    { t: 'In eine Zündholzschachtel passen etwa 1 000 Reiskörner. Wie viele passen in {a} Schachteln?', v: { a: [2, 9] }, ans: v => v.a * 1000, unit: 'Reiskörner' },
+    { t: 'Eine Getränkedose ist 10 cm hoch. Wie hoch ist ein Turm aus {a} Dosen? Antworte in Metern.', v: { a: () => rnd(1, 9) * 10 }, ans: v => v.a / 10, unit: 'm' },
+    { t: 'Die Schule hat {a} € für Bücher. Ein Buch kostet {b} €. Wie viele Bücher kann sie höchstens kaufen?', v: { b: [6, 9], q: [40, 300], r: [0, 5], a: () => 0 }, ans: v => (v.r = Math.min(v.r, v.b - 1), v.a = v.b * v.q + v.r, v.q), unit: 'Bücher', pre: 'Bücher: ' },
+    { t: 'Ein Hund wiegt 8 kg 90 dag, eine Katze {a} kg {b} dag. Wie viel Dekagramm wiegen beide zusammen?', v: { a: [3, 5], b: [10, 90] }, ans: v => 890 + v.a * 100 + v.b, unit: 'dag' },
+    { t: 'Ein Wanderweg ist {a} m lang. Die Klasse ist schon {b} m gegangen. Wie viele Meter fehlen noch?', v: { a: [3000, 9500], b: [800, 2900] }, ans: v => v.a - v.b, unit: 'm' },
+    { t: 'Eine Bäckerei backt am Tag {a} Semmeln. Wie viele Semmeln sind das in {b} Tagen?', v: { a: [350, 1200], b: [3, 7] }, ans: v => v.a * v.b > 9999 ? null : v.a * v.b, unit: 'Semmeln' }
+  ]) },
+  { id: 'h-raetsel', kapitel: 'hue-groessen', neu: HUE, title: 'Zahlenrätsel', bsp: 'Ich denke mir eine Zahl …', count: 6, make: Gen.text([
+    { t: 'Ich denke mir eine Zahl. Ich multipliziere sie mit {a} und addiere {b}. Das Ergebnis ist {c}. Wie heißt meine Zahl?', v: { a: [3, 9], b: [2, 20], x: [2, 10], c: () => 0 }, ans: v => (v.c = v.x * v.a + v.b, v.x), pre: 'Zahl: ' },
+    { t: 'Mein Vorgänger ist {a}. Welche Zahl bin ich?', v: { a: [1000, 9998] }, ans: v => v.a + 1, pre: 'Zahl: ' },
+    { t: 'Mein Nachfolger ist {a}. Welche Zahl bin ich?', v: { a: [1001, 9999] }, ans: v => v.a - 1, pre: 'Zahl: ' },
+    { t: 'Ich bin die Hälfte von {a}. Welche Zahl bin ich?', v: { a: () => rnd(50, 4999) * 2 }, ans: v => v.a / 2, pre: 'Zahl: ' },
+    { t: 'Wenn du mich durch {a} teilst, erhältst du {b}. Welche Zahl bin ich?', v: { a: [2, 9], b: [11, 120] }, ans: v => v.a * v.b, pre: 'Zahl: ' },
+    { t: 'Ich bin um {a} größer als {b}. Welche Zahl bin ich?', v: { a: [100, 900], b: [1000, 8000] }, ans: v => v.a + v.b, pre: 'Zahl: ' }
+  ]) }
+);
+
+/* Nachtrag: zweiter Fotostapel (Stellenwerte bis 1 000, Ziffernkarten, Sonderangebote) */
+Object.assign(Gen, {
+  stellen1000() {
+    return () => {
+      const h = rnd(1, 9), z = rnd(0, 9), e = rnd(0, 9), v = rnd(0, 2);
+      if (v === 0) {
+        const parts = [[h, 'H'], [z, 'Z'], [e, 'E']].filter(x => x[0]).sort(() => Math.random() - 0.5);
+        return { kind: 'fields', text: 'Achtung, die Reihenfolge ist vertauscht:', parts: [parts.map(x => x.join(' ')).join('  ') + ' = ', { a: h * 100 + z * 10 + e }] };
+      }
+      if (v === 1) {
+        const zz = rnd(0, 9), ee = rnd(11, 59), n = h * 100 + zz * 10 + ee;
+        return { kind: 'fields', text: 'Bündle und schreibe als Zahl:', parts: [`${h} H  ${zz} Z  ${ee} E = `, { a: n }] };
+      }
+      return { kind: 'fields', text: 'Wie heißt die Zahl?', parts: [`${h} · 100 + ${z} · 10 + ${e} · 1 = `, { a: h * 100 + z * 10 + e }] };
+    };
+  },
+  ziffernkarten() {
+    return () => {
+      let d; do { d = [rnd(0, 9), rnd(1, 9), rnd(1, 9)]; } while (new Set(d).size < 3);
+      const big = Number([...d].sort((a, b) => b - a).join(''));
+      const asc = [...d].sort((a, b) => a - b); if (asc[0] === 0) [asc[0], asc[1]] = [asc[1], asc[0]];
+      const small = Number(asc.join(''));
+      const cards = d.join('  ');
+      if (Math.random() < 0.5) return { kind: 'fields', text: `Ziffernkarten: ${cards}. Bilde die größte und die kleinste dreistellige Zahl.`, parts: ['größte: ', { a: big }, '  kleinste: ', { a: small }] };
+      return { kind: 'fields', text: `Ziffernkarten: ${cards}. Bilde die größte und die kleinste dreistellige Zahl und subtrahiere.`, parts: [{ a: big }, ' − ', { a: small }, ' = ', { a: big - small }] };
+    };
+  }
+});
+TOPICS.push(
+  { id: 'h-stellen1000', kapitel: 'hue-zahlen', neu: HUE, title: 'Stellenwerte bis 1 000', bsp: '8 E 3 H 7 Z = 378', count: 8, make: Gen.stellen1000() },
+  { id: 'h-karten', kapitel: 'hue-zahlen', neu: HUE, title: 'Ziffernkarten', bsp: '4 2 6 → 642 und 246', count: 6, make: Gen.ziffernkarten() },
+  { id: 'h-angebote', kapitel: 'hue-groessen', neu: HUE, title: 'Sonderangebote', bsp: '349 € jetzt 285 €', count: 6, make: Gen.text([
+    { t: 'Ein Fahrrad kostete {a} €. Jetzt kostet es nur noch {b} €. Um wie viel Euro ist es billiger?', v: { a: [249, 699], b: () => 0, d: [29, 120] }, ans: v => (v.b = v.a - v.d, v.d), unit: '€' },
+    { t: 'Sonderangebot: Jedes Stück ist {d} € billiger! Ein Helm kostete {a} €. Wie viel kostet er jetzt?', v: { a: [45, 99], d: [12, 33] }, ans: v => v.a - v.d, unit: '€' },
+    { t: 'Ein Notebook kostete {a} €, jetzt {b} €. Wie groß ist der Preisnachlass?', v: { a: [399, 899], d: [40, 150], b: () => 0 }, ans: v => (v.b = v.a - v.d, v.d), unit: '€' },
+    { t: 'Sara hat {a} € gespart. Sie kauft eine Tastatur um {b} € und eine Maus um {c} €. Wie viel Geld bleibt ihr?', v: { a: [200, 600], b: [19, 49], c: [9, 29] }, ans: v => v.a - v.b - v.c, unit: '€' },
+    { t: 'Überschlag: Ein Drucker kostet {a} €, ein Monitor {b} €. Runde auf Zehner. Wie viel kosten beide ungefähr?', v: { a: [112, 296], b: [151, 299] }, ans: v => roundTo(v.a, 10) + roundTo(v.b, 10), unit: '€', pre: 'ungefähr ' }
+  ]) }
+);
+
+/* =====================================================================
    APP
    ===================================================================== */
 let view = 'home', onKey = null, game = null, task = null;
@@ -476,7 +691,7 @@ function viewHome() {
         <h2>Schulstoff</h2>
         <p class="lead">Such dir ein Thema aus. Ohne Zeitdruck, du hast zwei Versuche.</p>
         ${kaps}
-        ${TOPICS.some(t => t.kapitel === 'hausuebung') ? '' : '<div class="hint">Hier erscheinen bald Übungen zu dem, was ihr gerade in der Schule macht.</div>'}
+        ${TOPICS.some(t => t.kapitel === 'hausuebung') ? '' : ''}
       </section>
     </div>`;
 }
