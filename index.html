@@ -381,47 +381,8 @@ const Gen = {
    SCHULSTOFF – hier neue Themen ergänzen.
    kapitel: Abschnitt auf der Startseite. neu: 'JJJJ-MM-TT' zeigt 2 Wochen lang "Neu".
    ===================================================================== */
-const KAPITEL = [
-  { id: 'hausuebung', title: 'Aus der Hausübung' },
-  { id: 'zahlen', title: 'Zahlen bis 1 Million' },
-  { id: 'schriftlich', title: 'Schriftlich rechnen' },
-  { id: 'kopf', title: 'Kopfrechnen' },
-  { id: 'groessen', title: 'Größen' },
-  { id: 'sach', title: 'Sachaufgaben' }
-];
-const TOPICS = [
-  { id: 'stellenwert', kapitel: 'zahlen', title: 'Stellenwerte', bsp: '3 HT 4 ZT 2 T … = ?', count: 8, make: Gen.stellenwert() },
-  { id: 'nachbarn', kapitel: 'zahlen', title: 'Nachbarzahlen', bsp: '45 000 < 45 678 < 46 000', count: 8, make: Gen.nachbarn() },
-  { id: 'runden', kapitel: 'zahlen', title: 'Runden', bsp: '45 678 ≈ 46 000', count: 8, make: Gen.runden() },
-  { id: 'vergleichen', kapitel: 'zahlen', title: 'Vergleichen', bsp: '45 678 < 45 768', count: 8, make: Gen.vergleichen() },
-
-  { id: 'plus', kapitel: 'schriftlich', title: 'Addieren', bsp: '45 682 + 31 937', count: 6, make: Gen.written({ op: '+', len: [4, 6] }) },
-  { id: 'plus3', kapitel: 'schriftlich', title: 'Drei Zahlen addieren', bsp: '4 582 + 917 + 23 406', count: 5, make: Gen.written({ op: '+', terms: 3, len: [3, 5] }) },
-  { id: 'minus', kapitel: 'schriftlich', title: 'Subtrahieren', bsp: '72 405 − 38 916', count: 6, make: Gen.written({ op: '-', len: [4, 6] }) },
-  { id: 'mal1', kapitel: 'schriftlich', title: 'Mal einstellig', bsp: '4 738 · 6', count: 6, make: Gen.written({ op: '·', a: [102, 9999], b: [3, 9] }) },
-  { id: 'mal2', kapitel: 'schriftlich', title: 'Mal zweistellig', bsp: '346 · 27', count: 5, make: Gen.written({ op: '·', a: [21, 999], b: [12, 99] }) },
-  { id: 'durch1', kapitel: 'schriftlich', title: 'Dividieren mit Rest', bsp: '4 536 : 7 = 648 R 0', count: 6, make: Gen.divide({ a: [100, 9999], b: [2, 9] }) },
-
-  { id: 'nullen', kapitel: 'kopf', title: 'Rechnen mit Nullen', bsp: '40 · 300 = 12 000', count: 10, make: Gen.nullen() },
-  { id: 'einsdurch', kapitel: 'kopf', title: 'Einsdurcheins', bsp: '56 : 7 = 8', count: 12, make: () => { const a = rnd(2, 10), b = rnd(2, 10); return { kind: 'fields', parts: [`${a * b} : ${a} = `, { a: b }] }; } },
-
-  { id: 'laengen', kapitel: 'groessen', title: 'Längen', bsp: '3 m 45 cm = 345 cm', count: 8, make: Gen.umwandeln([{ g: 'km', k: 'm', f: 1000 }, { g: 'm', k: 'cm', f: 100 }, { g: 'cm', k: 'mm', f: 10 }, { g: 'm', k: 'dm', f: 10 }]) },
-  { id: 'gewichte', kapitel: 'groessen', title: 'Gewichte', bsp: '2 kg 35 dag = 235 dag', count: 8, make: Gen.umwandeln([{ g: 't', k: 'kg', f: 1000 }, { g: 'kg', k: 'dag', f: 100 }, { g: 'dag', k: 'g', f: 10 }, { g: 'kg', k: 'g', f: 1000 }]) },
-  { id: 'zeit', kapitel: 'groessen', title: 'Zeit', bsp: '2 h 15 min = 135 min', count: 8, make: Gen.umwandeln([{ g: 'h', k: 'min', f: 60 }, { g: 'min', k: 's', f: 60 }, { g: 'Tage', k: 'h', f: 24 }]) },
-  { id: 'geld', kapitel: 'groessen', title: 'Geld', bsp: '4 € 50 c = 450 c', count: 8, make: Gen.umwandeln([{ g: '€', k: 'c', f: 100 }]) },
-  { id: 'brueche', kapitel: 'groessen', title: 'Bruchteile', bsp: 'Ein Viertel von 1 kg = 250 g', count: 8, make: Gen.brueche() },
-
-  { id: 'sach', kapitel: 'sach', title: 'Sachaufgaben', bsp: 'Kisten, Busfahrten, Taschengeld …', count: 6, make: Gen.text([
-    { t: 'Ein Schulbus fährt jeden Tag {a} km. Wie viele Kilometer fährt er in {b} Tagen?', v: { a: [24, 86], b: [5, 20] }, ans: v => v.a * v.b, unit: 'km' },
-    { t: '{a} Kinder fahren auf Projekttage. Jedes Kind zahlt {b} €. Wie viel Geld wird eingesammelt?', v: { a: [18, 75], b: [12, 48] }, ans: v => v.a * v.b, unit: '€' },
-    { t: 'Ein Bauer erntet {a} kg Äpfel und füllt sie in Kisten zu je {b} kg. Wie viele Kisten werden voll?', v: { b: [5, 9], c: [40, 300], a: () => 0 }, ans: v => (v.a = v.b * v.c, v.c), unit: 'Kisten' },
-    { t: 'Lena hat {a} € gespart. Sie kauft ein Spiel um {b} €. Wie viel Geld bleibt ihr?', v: { a: [60, 250], b: [19, 59] }, ans: v => v.a - v.b, unit: '€' },
-    { t: 'In der Bücherei stehen {a} Bücher. {b} Bücher werden ausgeliehen, {c} kommen zurück. Wie viele Bücher stehen jetzt da?', v: { a: [2000, 9000], b: [100, 900], c: [50, 600] }, ans: v => v.a - v.b + v.c, unit: 'Bücher' },
-    { t: 'Ein Kino hat {a} Reihen mit je {b} Plätzen. Wie viele Plätze hat das Kino?', v: { a: [12, 28], b: [14, 32] }, ans: v => v.a * v.b, unit: 'Plätze' },
-    { t: 'Eine Wanderung ist {a} m lang. Die Klasse ist schon {b} m gegangen. Wie viele Meter fehlen noch?', v: { a: [3000, 12000], b: [800, 2900] }, ans: v => v.a - v.b, unit: 'm' },
-    { t: 'Ein Paket Kekse wiegt {a} g. Wie viel Gramm wiegen {b} Pakete?', v: { a: [125, 450], b: [3, 9] }, ans: v => v.a * v.b, unit: 'g' }
-  ]) }
-];
+const KAPITEL = [];
+const TOPICS = [];
 
 /* =====================================================================
    AUS DER HAUSÜBUNG – nach Fotos aus dem Mathebuch (Stand 2026-12-02)
