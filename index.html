@@ -115,6 +115,10 @@ h1,h2,h3{font-family:var(--display);font-weight:600;margin:0;text-wrap:balance;l
 .ans s{opacity:.45;font-size:.6em;margin-right:.2em}
 .say{font-family:var(--display);font-size:1.6rem;font-weight:600;min-height:1.3em;text-align:center}
 .say.good{color:var(--good)} .say.bad{color:var(--bad)}
+.mic{position:absolute;left:18px;bottom:16px;right:150px;display:flex;align-items:center;gap:8px;font-weight:800;color:var(--ink-soft);font-size:.95rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mic i{flex:none;width:12px;height:12px;border-radius:50%;background:var(--line)}
+.mic i.live{background:var(--bad);animation:pulse 1.2s infinite}
+@keyframes pulse{50%{opacity:.35}}
 .combo{position:absolute;right:18px;bottom:16px;background:var(--sun);font-weight:800;padding:6px 12px;border-radius:999px;font-size:.95rem}
 .cover{position:absolute;inset:0;display:grid;place-items:center;background:var(--card);font-family:var(--display);font-size:7rem;font-weight:700;color:var(--blue);z-index:2}
 
@@ -209,7 +213,7 @@ const $ = s => document.querySelector(s);
 
 /* ---------- Speicher ---------- */
 function fresh() {
-  return { settings: { name: '', count: 12, seconds: 3, divisions: false, reihen: [1,2,3,4,5,6,7,8,9,10], sound: true },
+  return { settings: { name: '', count: 12, seconds: 3, divisions: false, reihen: [1,2,3,4,5,6,7,8,9,10], sound: true, voice: false },
            days: {}, facts: {}, topics: {} };
 }
 function load() {
@@ -641,7 +645,7 @@ function viewHome() {
     <div class="home">
       <section class="sheet blitz">
         <h2>Einmaleins-Blitz</h2>
-        <div class="sub num">${st.count} Rechnungen · ${st.seconds} Sekunden pro Rechnung</div>
+        <div class="sub num">${st.count} Rechnungen · ${st.seconds} Sekunden pro Rechnung${st.voice && SR ? ' · mit Sprechen' : ''}</div>
         <div class="bigx num">7 · 8 = <span>?</span></div>
         ${best ? `<div class="status done">${ICON.check.replace('<svg', '<svg width="22" height="22"')} Heute geschafft: ${best.correct} von ${best.total} richtig</div>` : `<div class="status">Heute noch offen</div>`}
         <div class="week">${days.map((d, i) => `<div class="day"><div class="dot ${S.days[dayKey(d)] ? 'on' : ''} ${i === 6 ? 'today' : ''}">${S.days[dayKey(d)] ? ICON.check : ''}</div>${wd[d.getDay()]}</div>`).join('')}</div>
@@ -656,6 +660,60 @@ function viewHome() {
       </section>
     </div>`;
 }
+
+
+/* ---------- Spracheingabe (Einmaleins-Blitz) ---------- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, recBase = 0, recSkip = 0, recLen = 0, recLast = null, voiceBlocked = false;
+const NW = { null: 0, eins: 1, ein: 1, eine: 1, zwei: 2, zwo: 2, drei: 3, vier: 4, 'fünf': 5, sechs: 6, sieben: 7, acht: 8, neun: 9, zehn: 10, elf: 11, 'zwölf': 12,
+  dreizehn: 13, vierzehn: 14, 'fünfzehn': 15, sechzehn: 16, siebzehn: 17, achtzehn: 18, neunzehn: 19, zwanzig: 20, 'dreißig': 30, dreissig: 30,
+  vierzig: 40, 'fünfzig': 50, sechzig: 60, siebzig: 70, achtzig: 80, neunzig: 90 };
+function wordNum(w) {
+  if (!w) return null; if (/^\d+$/.test(w)) return +w; if (w in NW) return NW[w];
+  const h = w.indexOf('hundert');
+  if (h >= 0) { const l = w.slice(0, h), r = w.slice(h + 7).replace(/^und/, ''); const L = l ? wordNum(l) : 1, R = r ? wordNum(r) : 0; return L == null || R == null || L > 9 ? null : L * 100 + R; }
+  const u = w.lastIndexOf('und');
+  if (u > 0) { const a = wordNum(w.slice(0, u)), b = NW[w.slice(u + 3)]; if (a != null && a > 0 && a < 10 && b >= 20 && b % 10 === 0) return a + b; }
+  return null;
+}
+function spokenNumber(t) {
+  t = t.toLowerCase().replace(/(\d)[\s. ](?=\d{3}\b)/g, '$1');
+  const m = t.match(/\d+/g); if (m) return +m[m.length - 1];
+  const words = t.replace(/[^a-zäöüß ]/g, ' ').split(/\s+/).filter(Boolean);
+  for (let i = 0; i < words.length; i++) { const v = wordNum(words.slice(i).join('')); if (v != null) return v; }
+  return null;
+}
+function voiceShow(t, live) { const m = document.getElementById('mic'); if (m) m.innerHTML = `<i class="${live ? 'live' : ''}"></i>${esc(t)}`; }
+function voiceStart() {
+  if (!SR || !S.settings.voice || voiceBlocked || rec) return;
+  try {
+    const r = new SR(); rec = r;
+    r.lang = 'de-AT'; r.continuous = true; r.interimResults = true; r.maxAlternatives = 3;
+    r.onresult = e => {
+      recLen = e.results.length; recLast = e.results[recLen - 1] ? { fin: e.results[recLen - 1].isFinal, n: e.results[recLen - 1][0].transcript.length } : null;
+      if (!game || game.locked || rec !== r) return;
+      let txt = '', final = true;
+      for (let i = recBase; i < e.results.length; i++) { const tr = e.results[i][0].transcript; txt += ' ' + (i === recBase && recSkip && tr.length > recSkip ? tr.slice(recSkip) : i === recBase && recSkip ? '' : tr); if (!e.results[i].isFinal) final = false; }
+      if (!txt.trim()) return;
+      voiceShow('„' + txt.trim() + '“', true);
+      const p = game.probs[game.i];
+      let n = spokenNumber(txt);
+      const last = e.results[e.results.length - 1];
+      if (e.results.length - 1 >= recBase && !(e.results.length - 1 === recBase && recSkip)) for (let k = 0; k < last.length; k++) if (spokenNumber(last[k].transcript) === p.ans) n = p.ans;
+      if (n == null) return;
+      if (n === p.ans || final) { game.input = String(n).slice(0, 3); drawTask(); answer(false); }
+    };
+    r.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { voiceBlocked = true; voiceShow('Mikrofon ist nicht erlaubt. Bitte tippen.'); } };
+    r.onend = () => {
+      if (rec !== r) return; rec = null;
+      if (game && view === 'game' && S.settings.voice && !voiceBlocked) setTimeout(() => { if (game && view === 'game') { recBase = 0; recSkip = 0; recLen = 0; recLast = null; voiceStart(); } }, 120);
+    };
+    recBase = 0; recSkip = 0; recLen = 0; recLast = null; r.start();
+    voiceShow('Sag die Antwort laut oder tippe sie.', true);
+  } catch (x) { rec = null; voiceShow('Spracheingabe geht hier nicht. Bitte tippen.'); }
+}
+function voiceStop() { const r = rec; rec = null; if (r) { r.onend = null; r.onresult = null; try { r.abort(); } catch (x) {} } }
+function voiceNext() { if (recLast && !recLast.fin) { recBase = recLen - 1; recSkip = recLast.n; } else { recBase = recLen; recSkip = 0; } if (rec) voiceShow('Sag die Antwort laut oder tippe sie.', true); }
 
 /* ---------- Einmaleins-Spiel ---------- */
 function makeFacts(n) {
@@ -694,7 +752,7 @@ function startGame() {
       <div class="progress" id="prog"></div><div class="sp"></div><div class="score num" id="score">0 Punkte</div></div>
     <div class="gmain">
       <div class="stage" id="stage"><div class="timer"><b id="bar"></b></div>
-        <div class="task num" id="task"></div><div class="say" id="say"></div><div id="combo"></div>
+        <div class="task num" id="task"></div><div class="say" id="say"></div><div id="combo"></div>${S.settings.voice && SR ? '<div class="mic" id="mic"></div>' : ''}
         <div class="cover num" id="cover">3</div></div>
       ${padHTML()}
     </div></div>`;
@@ -704,7 +762,7 @@ function startGame() {
     if (!game || view !== 'game') return;
     c--; if (c > 0) { cov.textContent = c; sound('tick'); setTimeout(tickDown, 650); }
     else if (c === 0) { cov.textContent = 'Los!'; setTimeout(tickDown, 500); }
-    else { cov.remove(); nextProblem(); }
+    else { cov.remove(); voiceStart(); nextProblem(); }
   };
   setTimeout(tickDown, 650);
 }
@@ -723,7 +781,7 @@ function nextProblem() {
   if (game.i >= game.probs.length) return finishGame();
   game.input = ''; game.locked = false; const tk = ++game.token;
   $('#stage').className = 'stage'; $('#say').textContent = ''; $('#say').className = 'say'; $('#combo').innerHTML = '';
-  drawTask(); drawProgress();
+  drawTask(); drawProgress(); voiceNext();
   const bar = $('#bar'), dur = S.settings.seconds * 1000; game.t0 = performance.now();
   const loop = () => {
     if (!game || game.locked || tk !== game.token) return;
@@ -770,6 +828,7 @@ function answer(timeout) {
   setTimeout(() => { if (game && tk === game.token) { game.i++; nextProblem(); } }, ok ? 650 : 1800);
 }
 function finishGame() {
+  voiceStop();
   const g = game, correct = g.results.filter(r => r.ok).length, total = g.results.length;
   const dk = dayKey(); const day = S.days[dk] || (S.days[dk] = { rounds: [] });
   const prevBest = Math.max(0, ...Object.values(S.days).flatMap(d => d.rounds.map(r => r.score)));
@@ -948,6 +1007,8 @@ function viewParents() {
       <label for="name">Name des Kindes <input type="text" id="name" value="${esc(st.name)}" placeholder="z. B. Lena" autocomplete="off"></label>
       <label for="count">Rechnungen pro Runde: <span id="countV">${st.count}</span><input type="range" id="count" min="10" max="15" value="${st.count}"></label>
       <label for="secs">Sekunden pro Rechnung: <span id="secsV">${st.seconds}</span><input type="range" id="secs" min="2" max="10" value="${st.seconds}"><small>3 Sekunden ist das Spielziel. Am Anfang helfen 5 bis 6 Sekunden.</small></label>
+      <label class="check" for="voice"><input type="checkbox" id="voice" ${st.voice ? 'checked' : ''} ${SR ? '' : 'disabled'}> Antwort beim Einmaleins sprechen (Mikrofon)</label>
+      <small style="margin-top:-10px">${SR ? 'Tippen geht weiterhin. Zum Sprechen sind 4 bis 5 Sekunden pro Rechnung angenehmer als 3. Braucht Internet.' : 'Dieser Browser kann keine Sprache erkennen. Am besten Chrome (Android) oder Safari (iPad) verwenden.'}</small>
       <label class="check" for="divs"><input type="checkbox" id="divs" ${st.divisions ? 'checked' : ''}> Auch Umkehraufgaben (z. B. 56 : 7) mischen</label>
       <div><b>Welche Reihen?</b> <small>(keine ausgewählt = alle)</small><div class="reihen" style="margin-top:8px">${[1,2,3,4,5,6,7,8,9,10].map(r => `<button class="${st.reihen.includes(r) ? 'on' : ''}" data-act="reihe" data-r="${r}">${r}</button>`).join('')}</div></div>
     </section>
@@ -966,12 +1027,13 @@ function viewParents() {
   bind('count', el => { st.count = +el.value; $('#countV').textContent = el.value; });
   bind('secs', el => { st.seconds = +el.value; $('#secsV').textContent = el.value; });
   bind('divs', el => st.divisions = el.checked);
+  bind('voice', el => { st.voice = el.checked; voiceBlocked = false; });
 }
 
 /* ---------- Eingaben ---------- */
 function act(el) {
   const a = el.dataset.act;
-  if (a === 'home') { if (game) game.token++; game = null; return viewHome(); }
+  if (a === 'home') { voiceStop(); if (game) game.token++; game = null; return viewHome(); }
   if (a === 'play') return startGame();
   if (a === 'topic') return startTopic(el.dataset.id);
   if (a === 'parents') return viewParents();
