@@ -1,6 +1,6 @@
 // Rechenheft Service Worker: App offline verfügbar machen.
 // Bei jeder neuen Version VERSION erhöhen, damit das Tablet die neuen Übungen lädt.
-const VERSION = 'rechenheft-2026-12-02-4';
+const VERSION = 'rechenheft-2026-12-02-5';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
