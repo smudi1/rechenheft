@@ -55,6 +55,15 @@ h1,h2,h3{font-family:var(--display);font-weight:600;margin:0;text-wrap:balance;l
 .home{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:20px;padding-bottom:28px;align-items:start}
 @media (max-width:820px){.home{grid-template-columns:minmax(0,1fr)}}
 .sheet{background:var(--card);border-radius:18px;border:1.5px solid var(--line);padding:22px;position:relative;box-shadow:0 2px 0 var(--line)}
+.col{display:grid;gap:20px;min-width:0}
+.daily{background:var(--sun-soft);border-color:var(--sun);box-shadow:0 4px 0 #e9b53a}
+.daily h2{font-size:1.9rem}
+.daily .sub{color:var(--ink-soft);font-weight:800;margin:2px 0 14px}
+.daily .go{background:var(--blue);color:#fff;box-shadow:0 5px 0 #1f43a3}
+.daily .go:active{box-shadow:0 1px 0 #1f43a3}
+.covbar{height:12px;border-radius:999px;background:#fff;border:1.5px solid var(--sun);overflow:hidden}
+.covbar b{display:block;height:100%;background:var(--good)}
+.covtxt{font-size:.9rem;font-weight:800;color:var(--ink-soft);margin:6px 0 16px}
 .blitz{background:var(--blue);color:#fff;border-color:var(--blue);box-shadow:0 5px 0 #1f43a3}
 .blitz h2{font-size:1.9rem}
 .blitz .sub{opacity:.85;font-weight:700;margin-top:2px}
@@ -223,14 +232,14 @@ const $ = s => document.querySelector(s);
 
 /* ---------- Speicher ---------- */
 function fresh() {
-  return { settings: { name: '', count: 12, seconds: 3, divisions: false, reihen: [1,2,3,4,5,6,7,8,9,10], sound: true, voice: false },
-           days: {}, facts: {}, topics: {} };
+  return { settings: { name: '', count: 12, seconds: 3, divisions: false, reihen: [1,2,3,4,5,6,7,8,9,10], sound: true, voice: false, dailyTopics: 6 },
+           days: {}, facts: {}, topics: {}, daily: {}, seen: {} };
 }
 function load() {
   const s = fresh();
   try {
     const o = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (o) return { ...s, ...o, settings: { ...s.settings, ...(o.settings || {}) } };
+    if (o) return { ...s, ...o, settings: { ...s.settings, ...(o.settings || {}) }, daily: o.daily || {}, seen: o.seen || {} };
   } catch (e) {}
   return s;
 }
@@ -653,6 +662,15 @@ function viewHome() {
   app().innerHTML = topBar(false) + `
     <div class="hello"><h1>Hallo${st.name ? ' ' + esc(st.name) : ''}!</h1><p>${esc(dateTxt)}</p></div>
     <div class="home">
+      <div class="col">
+      ${(() => { const d = dailyToday(), cov = coverage(7);
+        return `<section class="sheet daily">
+        <h2>Tagesaufgabe</h2>
+        <div class="sub">${d && d.done ? 'Heute erledigt: ' + String(d.points).replace('.', ',') + ' von ' + d.total + ' Punkten' : `Gemischte Rechnungen aus ${Math.min(S.settings.dailyTopics || 6, TOPICS.length)} Themen`}</div>
+        <div class="covbar" aria-label="Stoff der letzten 7 Tage"><b style="width:${Math.round(cov / Math.max(1, TOPICS.length) * 100)}%"></b></div>
+        <div class="covtxt num">${cov} von ${TOPICS.length} Themen in den letzten 7 Tagen geübt</div>
+        <button class="go" data-act="daily">${d && d.done ? 'Nochmal üben' : 'Tagesaufgabe starten'}</button>
+      </section>`; })()}
       <section class="sheet blitz">
         <h2>Einmaleins-Blitz</h2>
         <div class="sub num">${st.count} Rechnungen · ${st.seconds} Sekunden pro Rechnung${st.voice && SR ? ' · mit Sprechen' : ''}</div>
@@ -662,6 +680,7 @@ function viewHome() {
         <div class="streak">${sk > 1 ? `${sk} Tage hintereinander geübt. Weiter so!` : sk === 1 ? 'Ein Tag geschafft. Morgen wieder?' : 'Starte deine Serie heute!'}</div>
         <button class="go" data-act="play">${best ? 'Nochmal spielen' : 'Los geht’s'}</button>
       </section>
+      </div>
       <section class="sheet stoff">
         <h2>Schulstoff</h2>
         <p class="lead">Such dir ein Thema aus. Ohne Zeitdruck, du hast zwei Versuche.</p>
@@ -963,6 +982,57 @@ function divCheck(p) {
 }
 function divSolve() { task.E.forEach((e, i) => { if (!e.opt && e.v !== e.ans) { e.v = e.ans; task.dmarks[i] = 'fix'; } }); }
 
+
+/* ---------- Tagesaufgabe ----------
+   Mischt jeden Tag Rechnungen aus mehreren Themen. Bevorzugt Themen, die am längsten
+   nicht dran waren (oder noch nie) und solche mit wenig Sternen, und nimmt aus jedem
+   Kapitel mindestens eines. So kommt über die Tage der ganze Stoff dran. */
+function daysSince(k) { if (!k) return 999; return Math.round((new Date(dayKey() + 'T12:00') - new Date(k + 'T12:00')) / 864e5); }
+function lastSeen(id) { const a = S.seen[id], b = S.topics[id] && S.topics[id].last; return !a ? b : !b ? a : (a > b ? a : b); }
+function planDaily() {
+  const n = Math.min(S.settings.dailyTopics || 6, TOPICS.length);
+  const score = t => Math.min(daysSince(lastSeen(t.id)), 30) + (1 - ((S.topics[t.id] || {}).best || 0)) * 4 + Math.random() * 3;
+  const ranked = TOPICS.map(t => ({ t, s: score(t) })).sort((a, b) => b.s - a.s).map(x => x.t);
+  const pickd = [];
+  for (const k of KAPITEL) { const t = ranked.find(x => x.kapitel === k.id && !pickd.includes(x)); if (t && pickd.length < n) pickd.push(t); }
+  for (const t of ranked) { if (pickd.length >= n) break; if (!pickd.includes(t)) pickd.push(t); }
+  return pickd.map(t => t.id);
+}
+function dailyToday() { return S.daily[dayKey()]; }
+function startDaily() {
+  const dk = dayKey(); let d = S.daily[dk];
+  if (!d) { d = S.daily[dk] = { ids: planDaily() }; save(); }
+  const probs = [];
+  d.ids.forEach(id => {
+    const t = TOPICS.find(x => x.id === id); if (!t) return;
+    const first = t.make(); first._t = t;
+    probs.push(first);
+    if (first.kind !== 'div' && first.kind !== 'written') { let p2, g = 0; do { p2 = t.make(); } while (JSON.stringify([p2.text, p2.parts]) === JSON.stringify([first.text, first.parts]) && ++g < 20); p2._t = t; probs.push(p2); }
+  });
+  task = { topic: { id: 'daily', title: 'Tagesaufgabe' }, probs, i: 0, points: 0, daily: true, per: {} };
+  view = 'task'; onKey = taskKey; setupProblem();
+}
+function finishDaily() {
+  const dk = dayKey(), d = S.daily[dk] || (S.daily[dk] = { ids: [] });
+  const total = task.probs.length, ratio = task.points / total, n = starsFor(ratio);
+  d.done = true; d.points = Math.max(d.points || 0, task.points); d.total = total;
+  d.ids.forEach(id => S.seen[id] = dk);
+  const weak = Object.entries(task.per).filter(([, v]) => v.p < v.n).map(([id]) => (TOPICS.find(t => t.id === id) || {}).title).filter(Boolean);
+  save();
+  if (n >= 2) sound('win');
+  view = 'result'; onKey = k => { if (k === 'ok') viewHome(); };
+  const pts = String(task.points).replace('.', ',');
+  app().innerHTML = `<div class="play"><div class="result">
+    ${stars(n)}<h1>Tagesaufgabe geschafft!</h1>
+    <div class="big num">${pts} von ${total} Punkten</div>
+    <p>Heute dabei: ${d.ids.map(id => esc((TOPICS.find(t => t.id === id) || {}).title || '')).join(', ')}</p>
+    ${weak.length ? `<p><b>Da lohnt sich noch Üben:</b> ${weak.map(esc).join(', ')}</p>` : '<p><b>Alles richtig!</b></p>'}
+    <div class="row"><button class="go" data-act="home">Fertig</button></div>
+  </div></div>`;
+  task = null;
+}
+function coverage(days) { return TOPICS.filter(t => daysSince(lastSeen(t.id)) < days).length; }
+
 /* ---------- Schulstoff ---------- */
 function startTopic(id) {
   const topic = TOPICS.find(t => t.id === id); if (!topic) return viewHome();
@@ -1038,7 +1108,7 @@ function drawTaskView() {
   const done = task.state !== 'ask';
   const stageCls = task.state === 'right' ? 'good' : task.state === 'shown' ? 'bad' : '';
   app().innerHTML = `<div class="play">
-    <div class="gbar"><button class="chip" data-act="home">${ICON.back} ${esc(t.title)}</button><div class="sp"></div>
+    <div class="gbar"><button class="chip" data-act="home">${ICON.back} ${esc(t.title)}${p._t ? ' · ' + esc(p._t.title) : ''}</button><div class="sp"></div>
       <div class="progress">${task.probs.map((_, i) => `<i class="${i < task.i ? 'ok' : i === task.i ? 'cur' : ''}"></i>`).join('')}</div></div>
     <div class="gmain">
       <div class="stage ${stageCls}" id="stage">${body}</div>
@@ -1093,8 +1163,10 @@ function checkTask(choice) {
   if (!ok && task.state === 'ask') { const st = $('#stage'); st.classList.add('shake'); }
 }
 function nextTask() {
+  if (task.daily) { const p = task.probs[task.i], id = p._t.id, r = task.per[id] || (task.per[id] = { n: 0, p: 0 }); r.n++; r.p += task.state === 'right' ? (task.tries === 1 ? 1 : 0.5) : 0; }
   task.i++;
   if (task.i < task.probs.length) return setupProblem();
+  if (task.daily) return finishDaily();
   const t = task.topic, total = task.probs.length, ratio = task.points / total, n = starsFor(ratio);
   const rec = S.topics[t.id] || (S.topics[t.id] = { sessions: 0, best: 0 });
   rec.sessions++; rec.best = Math.max(rec.best, ratio); rec.last = dayKey(); save();
@@ -1127,6 +1199,7 @@ function viewParents() {
       <label for="name">Name des Kindes <input type="text" id="name" value="${esc(st.name)}" placeholder="z. B. Lena" autocomplete="off"></label>
       <label for="count">Rechnungen pro Runde: <span id="countV">${st.count}</span><input type="range" id="count" min="10" max="15" value="${st.count}"></label>
       <label for="secs">Sekunden pro Rechnung: <span id="secsV">${st.seconds}</span><input type="range" id="secs" min="2" max="10" value="${st.seconds}"><small>3 Sekunden ist das Spielziel. Am Anfang helfen 5 bis 6 Sekunden.</small></label>
+      <label for="dtop">Themen pro Tagesaufgabe: <span id="dtopV">${st.dailyTopics}</span><input type="range" id="dtop" min="3" max="10" value="${st.dailyTopics}"><small>Pro Thema kommen 2 Rechnungen (schriftliche Rechnungen nur 1). Am nächsten Tag gilt die neue Anzahl.</small></label>
       <label class="check" for="voice"><input type="checkbox" id="voice" ${st.voice ? 'checked' : ''} ${SR ? '' : 'disabled'}> Antwort beim Einmaleins sprechen (Mikrofon)</label>
       <small style="margin-top:-10px">${SR ? 'Tippen geht weiterhin. Zum Sprechen sind 4 bis 5 Sekunden pro Rechnung angenehmer als 3. Braucht Internet.' : 'Dieser Browser kann keine Sprache erkennen. Am besten Chrome (Android) oder Safari (iPad) verwenden.'}</small>
       <label class="check" for="divs"><input type="checkbox" id="divs" ${st.divisions ? 'checked' : ''}> Auch Umkehraufgaben (z. B. 56 : 7) mischen</label>
@@ -1148,6 +1221,7 @@ function viewParents() {
   bind('secs', el => { st.seconds = +el.value; $('#secsV').textContent = el.value; });
   bind('divs', el => st.divisions = el.checked);
   bind('voice', el => { st.voice = el.checked; voiceBlocked = false; });
+  bind('dtop', el => { st.dailyTopics = +el.value; $('#dtopV').textContent = el.value; });
 }
 
 /* ---------- Eingaben ---------- */
@@ -1155,6 +1229,7 @@ function act(el) {
   const a = el.dataset.act;
   if (a === 'home') { voiceStop(); if (game) game.token++; game = null; return viewHome(); }
   if (a === 'play') return startGame();
+  if (a === 'daily') return startDaily();
   if (a === 'topic') return startTopic(el.dataset.id);
   if (a === 'parents') return viewParents();
   if (a === 'sound') { S.settings.sound = !S.settings.sound; save(); el.innerHTML = S.settings.sound ? ICON.sound : ICON.mute; return; }
