@@ -691,12 +691,19 @@ function viewHome() {
 }
 
 
-/* ---------- Spracheingabe (Einmaleins-Blitz) ---------- */
+/* ---------- Spracheingabe (Einmaleins-Blitz) ----------
+   Robust gegen: Zahlwörter und Ziffern, ähnlich klingende Erkennungen (z. B. „Sex“ = sechs),
+   Alternativen der Erkennung, Neustart der Erkennung nach jedem Satz (Android),
+   und knappe Zeit: Hat sie schon zu sprechen begonnen, wartet das Spiel kurz auf das Ergebnis. */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec = null, recBase = 0, recSkip = 0, recLen = 0, recLast = null, voiceBlocked = false;
+let rec = null, recBase = 0, recSkip = 0, recLen = 0, recLast = null, voiceBlocked = false, recLang = 'de-AT', recFails = 0;
 const NW = { null: 0, eins: 1, ein: 1, eine: 1, zwei: 2, zwo: 2, drei: 3, vier: 4, 'fünf': 5, sechs: 6, sieben: 7, acht: 8, neun: 9, zehn: 10, elf: 11, 'zwölf': 12,
   dreizehn: 13, vierzehn: 14, 'fünfzehn': 15, sechzehn: 16, siebzehn: 17, achtzehn: 18, neunzehn: 19, zwanzig: 20, 'dreißig': 30, dreissig: 30,
   vierzig: 40, 'fünfzig': 50, sechzig: 60, siebzig: 70, achtzig: 80, neunzig: 90 };
+// häufige Fehl-Erkennungen einzelner Zahlwörter
+const SOUND = { sex: 'sechs', sechse: 'sechs', sechser: 'sechs', zen: 'zehn', zehne: 'zehn', 'für': 'vier', fier: 'vier', viere: 'vier', ach: 'acht', achte: 'acht',
+  neu: 'neun', neune: 'neun', zwoa: 'zwei', zwa: 'zwei', drai: 'drei', 'fünfe': 'fünf', funf: 'fünf', 'siebene': 'sieben', elfe: 'elf', 'zwölfe': 'zwölf', zwolf: 'zwölf',
+  fuenf: 'fünf', zwoelf: 'zwölf', hundred: 'hundert', einhundert: 'hundert' };
 function wordNum(w) {
   if (!w) return null; if (/^\d+$/.test(w)) return +w; if (w in NW) return NW[w];
   const h = w.indexOf('hundert');
@@ -705,44 +712,74 @@ function wordNum(w) {
   if (u > 0) { const a = wordNum(w.slice(0, u)), b = NW[w.slice(u + 3)]; if (a != null && a > 0 && a < 10 && b >= 20 && b % 10 === 0) return a + b; }
   return null;
 }
-function spokenNumber(t) {
-  t = t.toLowerCase().replace(/(\d)[\s. ](?=\d{3}\b)/g, '$1');
-  const m = t.match(/\d+/g); if (m) return +m[m.length - 1];
-  const words = t.replace(/[^a-zäöüß ]/g, ' ').split(/\s+/).filter(Boolean);
-  for (let i = 0; i < words.length; i++) { const v = wordNum(words.slice(i).join('')); if (v != null) return v; }
-  return null;
+// alle Zahlen in einem erkannten Satz, in Reihenfolge
+function allNumbers(t) {
+  t = String(t).toLowerCase().replace(/(\d)[\s. ](?=\d{3}\b)/g, '$1')
+    .replace(/(\d)(?=[a-zäöüß])|([a-zäöüß])(?=\d)/g, '$1$2 ').replace(/[^0-9a-zäöüß]+/g, ' ');
+  const tk = t.split(' ').filter(Boolean).map(w => SOUND[w] || w), out = [];
+  for (let i = 0; i < tk.length;) {
+    if (/^\d+$/.test(tk[i])) { out.push(+tk[i]); i++; continue; }
+    let got = null, len = 0;
+    for (let j = Math.min(tk.length, i + 5); j > i; j--) { const v = wordNum(tk.slice(i, j).join('')); if (v != null) { got = v; len = j - i; break; } }
+    if (got != null) { out.push(got); i += len; } else i++;
+  }
+  return out;
 }
+function spokenNumber(t) { const a = allNumbers(t); return a.length ? a[a.length - 1] : null; }
 function voiceShow(t, live) { const m = document.getElementById('mic'); if (m) m.innerHTML = `<i class="${live ? 'live' : ''}"></i>${esc(t)}`; }
+function voiceHandle(e, r) {
+  recLen = e.results.length; const lr = e.results[recLen - 1];
+  recLast = lr ? { fin: lr.isFinal, n: lr[0].transcript.length } : null;
+  if (!game || game.locked || rec !== r) return;
+  const p = game.probs[game.i], factors = (p.txt.match(/\d+/g) || []).map(Number);
+  let shown = '', hit = false, finalNums = null;
+  for (let i = recBase; i < e.results.length; i++) {
+    const res = e.results[i];
+    for (let k = 0; k < res.length; k++) {
+      let tr = res[k].transcript;
+      if (i === recBase && recSkip) tr = tr.length > recSkip ? tr.slice(recSkip) : '';
+      if (k === 0 && tr.trim()) shown += ' ' + tr.trim();
+      const nums = allNumbers(tr);
+      if (nums.includes(p.ans)) hit = true;
+      if (k === 0 && res.isFinal && i === e.results.length - 1) finalNums = nums;
+    }
+  }
+  if (!shown.trim()) return;
+  game.heard = performance.now();
+  voiceShow('„' + shown.trim() + '“', true);
+  if (hit) { game.input = String(p.ans); drawTask(); return answer(false); }
+  // falsche Zahl erst werten, wenn der Satz fertig ist und nicht nur die Angabe vorgelesen wurde
+  if (finalNums && finalNums.length) {
+    const own = finalNums.filter(n => !factors.includes(n));
+    if (own.length) { game.input = String(own[own.length - 1]).slice(0, 3); drawTask(); answer(false); }
+  }
+}
 function voiceStart() {
   if (!SR || !S.settings.voice || voiceBlocked || rec) return;
   try {
     const r = new SR(); rec = r;
-    r.lang = 'de-AT'; r.continuous = true; r.interimResults = true; r.maxAlternatives = 3;
-    r.onresult = e => {
-      recLen = e.results.length; recLast = e.results[recLen - 1] ? { fin: e.results[recLen - 1].isFinal, n: e.results[recLen - 1][0].transcript.length } : null;
-      if (!game || game.locked || rec !== r) return;
-      let txt = '', final = true;
-      for (let i = recBase; i < e.results.length; i++) { const tr = e.results[i][0].transcript; txt += ' ' + (i === recBase && recSkip && tr.length > recSkip ? tr.slice(recSkip) : i === recBase && recSkip ? '' : tr); if (!e.results[i].isFinal) final = false; }
-      if (!txt.trim()) return;
-      voiceShow('„' + txt.trim() + '“', true);
-      const p = game.probs[game.i];
-      let n = spokenNumber(txt);
-      const last = e.results[e.results.length - 1];
-      if (e.results.length - 1 >= recBase && !(e.results.length - 1 === recBase && recSkip)) for (let k = 0; k < last.length; k++) if (spokenNumber(last[k].transcript) === p.ans) n = p.ans;
-      if (n == null) return;
-      if (n === p.ans || final) { game.input = String(n).slice(0, 3); drawTask(); answer(false); }
+    r.lang = recLang; r.continuous = true; r.interimResults = true; r.maxAlternatives = 5;
+    r.onresult = e => { recFails = 0; voiceHandle(e, r); };
+    r.onerror = e => {
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { voiceBlocked = true; voiceShow('Mikrofon ist nicht erlaubt. Bitte tippen.'); }
+      else if (e.error === 'language-not-supported' && recLang !== 'de-DE') recLang = 'de-DE';
+      else if (e.error === 'network') voiceShow('Spracherkennung braucht Internet. Bitte tippen.');
     };
-    r.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { voiceBlocked = true; voiceShow('Mikrofon ist nicht erlaubt. Bitte tippen.'); } };
     r.onend = () => {
       if (rec !== r) return; rec = null;
-      if (game && view === 'game' && S.settings.voice && !voiceBlocked) setTimeout(() => { if (game && view === 'game') { recBase = 0; recSkip = 0; recLen = 0; recLast = null; voiceStart(); } }, 120);
+      // sofort neu starten, damit keine Antwort verloren geht
+      if (game && view === 'game' && S.settings.voice && !voiceBlocked && ++recFails < 25) setTimeout(() => { if (game && view === 'game') voiceStart(); }, recFails > 3 ? 400 : 0);
     };
     recBase = 0; recSkip = 0; recLen = 0; recLast = null; r.start();
-    voiceShow('Sag die Antwort laut oder tippe sie.', true);
+    voiceShow('Ich höre zu …', true);
   } catch (x) { rec = null; voiceShow('Spracheingabe geht hier nicht. Bitte tippen.'); }
 }
-function voiceStop() { const r = rec; rec = null; if (r) { r.onend = null; r.onresult = null; try { r.abort(); } catch (x) {} } }
-function voiceNext() { if (recLast && !recLast.fin) { recBase = recLen - 1; recSkip = recLast.n; } else { recBase = recLen; recSkip = 0; } if (rec) voiceShow('Sag die Antwort laut oder tippe sie.', true); }
+function voiceStop() { const r = rec; rec = null; recFails = 0; if (r) { r.onend = null; r.onresult = null; try { r.abort(); } catch (x) {} } }
+function voiceNext() {
+  if (game) game.heard = 0;
+  if (recLast && !recLast.fin) { recBase = recLen - 1; recSkip = recLast.n; } else { recBase = recLen; recSkip = 0; }
+  if (rec) voiceShow('Ich höre zu …', true);
+}
 
 /* ---------- Einmaleins-Spiel ---------- */
 function makeFacts(n) {
@@ -816,7 +853,8 @@ function nextProblem() {
     if (!game || game.locked || tk !== game.token) return;
     const el = performance.now() - game.t0, left = Math.max(0, 1 - el / dur);
     bar.style.transform = `scaleX(${left})`; bar.classList.toggle('late', left < 0.34);
-    if (el >= dur) return answer(true);
+    // Gnadenfrist: hat sie gerade gesprochen, kurz auf die Erkennung warten (höchstens 2,5 s extra)
+    if (el >= dur && !(rec && game.heard && performance.now() - game.heard < 1500 && el < dur + 2500)) return answer(true);
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
