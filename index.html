@@ -232,14 +232,18 @@ const $ = s => document.querySelector(s);
 
 /* ---------- Speicher ---------- */
 function fresh() {
-  return { settings: { name: '', count: 12, seconds: 3, divisions: false, reihen: [1,2,3,4,5,6,7,8,9,10], sound: true, voice: false, dailyTopics: 6 },
+  return { settings: { name: '', count: 12, seconds: 7, divisions: false, reihen: [1,2,3,4,5,6,7,8,9,10], sound: true, voice: false, dailyTopics: 6 },
            days: {}, facts: {}, topics: {}, daily: {}, seen: {} };
 }
 function load() {
   const s = fresh();
   try {
     const o = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (o) return { ...s, ...o, settings: { ...s.settings, ...(o.settings || {}) }, daily: o.daily || {}, seen: o.seen || {} };
+    if (o) {
+      const st = { ...s.settings, ...(o.settings || {}) };
+      if (!st.sec7) { st.seconds = 7; st.sec7 = true; } // 2026-12-06: Blitz-Zeit auf 7 Sekunden umgestellt
+      return { ...s, ...o, settings: st, daily: o.daily || {}, seen: o.seen || {} };
+    }
   } catch (e) {}
   return s;
 }
@@ -1236,7 +1240,7 @@ function viewParents() {
     <section class="sheet form">
       <label for="name">Name des Kindes <input type="text" id="name" value="${esc(st.name)}" placeholder="z. B. Lena" autocomplete="off"></label>
       <label for="count">Rechnungen pro Runde: <span id="countV">${st.count}</span><input type="range" id="count" min="10" max="15" value="${st.count}"></label>
-      <label for="secs">Sekunden pro Rechnung: <span id="secsV">${st.seconds}</span><input type="range" id="secs" min="2" max="10" value="${st.seconds}"><small>3 Sekunden ist das Spielziel. Am Anfang helfen 5 bis 6 Sekunden.</small></label>
+      <label for="secs">Sekunden pro Rechnung: <span id="secsV">${st.seconds}</span><input type="range" id="secs" min="2" max="10" value="${st.seconds}"><small>Standard sind 7 Sekunden. Später kannst du die Zeit verkürzen.</small></label>
       <label for="dtop">Themen pro Tagesaufgabe: <span id="dtopV">${st.dailyTopics}</span><input type="range" id="dtop" min="3" max="10" value="${st.dailyTopics}"><small>Pro Thema kommen 2 Rechnungen (schriftliche Rechnungen nur 1). Am nächsten Tag gilt die neue Anzahl.</small></label>
       <label class="check" for="voice"><input type="checkbox" id="voice" ${st.voice ? 'checked' : ''} ${SR ? '' : 'disabled'}> Antwort beim Einmaleins sprechen (Mikrofon)</label>
       <small style="margin-top:-10px">${SR ? 'Tippen geht weiterhin. Zum Sprechen sind 4 bis 5 Sekunden pro Rechnung angenehmer als 3. Braucht Internet.' : 'Dieser Browser kann keine Sprache erkennen. Am besten Chrome (Android) oder Safari (iPad) verwenden.'}</small>
