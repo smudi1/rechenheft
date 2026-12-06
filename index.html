@@ -205,6 +205,7 @@ th{font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;color:var(--ink
 .tbl{overflow-x:auto}
 .danger{color:var(--bad);border-color:var(--bad)}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 20px;border-radius:12px;font-weight:800;z-index:20}
+.vlog{background:var(--paper);border:1.5px solid var(--line);border-radius:12px;padding:10px;max-height:320px;overflow:auto;font-size:.8rem;white-space:pre-wrap;-webkit-user-select:text;user-select:text;margin:0 0 10px}
 .shake{animation:shake .35s}
 @keyframes shake{25%{transform:translateX(-8px)}50%{transform:translateX(8px)}75%{transform:translateX(-4px)}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -734,7 +735,10 @@ function voiceShow(t, live) { const m = document.getElementById('mic'); if (m) m
 function voiceHandle(e, r) {
   recLen = e.results.length; const lr = e.results[recLen - 1];
   recLast = lr ? { fin: lr.isFinal, n: lr[0].transcript.length } : null;
-  if (!game || game.locked || rec !== r) return;
+  if (rec !== r) return;
+  { const lr2 = e.results[e.results.length - 1]; if (lr2) vlog((lr2.isFinal ? 'fertig: ' : 'hört: ') + Array.from(lr2).map(a => '„' + a.transcript + '“').join(' / ') + (game && game.locked ? '  (zu spät)' : '')); }
+  if (!game || game.locked) return;
+  recBase = 0; recSkip = 0;
   const p = game.probs[game.i], factors = (p.txt.match(/\d+/g) || []).map(Number);
   let shown = '', hit = false, finalNums = null;
   for (let i = recBase; i < e.results.length; i++) {
@@ -751,11 +755,11 @@ function voiceHandle(e, r) {
   if (!shown.trim()) return;
   game.heard = performance.now();
   voiceShow('„' + shown.trim() + '“', true);
-  if (hit) { game.input = String(p.ans); drawTask(); return answer(false); }
+  if (hit) { vlog('→ richtig erkannt'); game.input = String(p.ans); drawTask(); return answer(false); }
   // falsche Zahl erst werten, wenn der Satz fertig ist und nicht nur die Angabe vorgelesen wurde
   if (finalNums && finalNums.length) {
     const own = finalNums.filter(n => !factors.includes(n));
-    if (own.length) { game.input = String(own[own.length - 1]).slice(0, 3); drawTask(); answer(false); }
+    if (own.length) { vlog('→ als falsch gewertet: ' + own[own.length - 1]); game.input = String(own[own.length - 1]).slice(0, 3); drawTask(); answer(false); }
   }
 }
 function voiceStart() {
@@ -764,25 +768,36 @@ function voiceStart() {
     const r = new SR(); rec = r;
     r.lang = recLang; r.continuous = true; r.interimResults = true; r.maxAlternatives = 5;
     r.onresult = e => { recFails = 0; voiceHandle(e, r); };
-    r.onerror = e => {
+    r.onerror = e => { vlog('Fehler: ' + e.error);
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { voiceBlocked = true; voiceShow('Mikrofon ist nicht erlaubt. Bitte tippen.'); }
       else if (e.error === 'language-not-supported' && recLang !== 'de-DE') recLang = 'de-DE';
       else if (e.error === 'network') voiceShow('Spracherkennung braucht Internet. Bitte tippen.');
     };
     r.onend = () => {
-      if (rec !== r) return; rec = null;
+      if (rec !== r) return; rec = null; vlog('Mikrofon aus, starte neu');
       // sofort neu starten, damit keine Antwort verloren geht
       if (game && view === 'game' && S.settings.voice && !voiceBlocked && ++recFails < 25) setTimeout(() => { if (game && view === 'game') voiceStart(); }, recFails > 3 ? 400 : 0);
     };
-    recBase = 0; recSkip = 0; recLen = 0; recLast = null; r.start();
+    recBase = 0; recSkip = 0; recLen = 0; recLast = null; r.start(); r.onstart = () => vlog('Mikrofon an (' + r.lang + ')');
     voiceShow('Ich höre zu …', true);
   } catch (x) { rec = null; voiceShow('Spracheingabe geht hier nicht. Bitte tippen.'); }
 }
 function voiceStop() { const r = rec; rec = null; recFails = 0; if (r) { r.onend = null; r.onresult = null; try { r.abort(); } catch (x) {} } }
 function voiceNext() {
   if (game) game.heard = 0;
-  if (recLast && !recLast.fin) { recBase = recLen - 1; recSkip = recLast.n; } else { recBase = recLen; recSkip = 0; }
-  if (rec) voiceShow('Ich höre zu …', true);
+  // Für jede Rechnung eine frische Erkennung: so mischt sich nichts von der vorigen Antwort hinein
+  if (!SR || !S.settings.voice || voiceBlocked) return;
+  const old = rec; rec = null;
+  if (old) { old.onend = null; old.onresult = null; old.onerror = null; try { old.abort(); } catch (x) {} }
+  vlog('— ' + (game ? game.probs[game.i].txt + ' = ' + game.probs[game.i].ans : ''));
+  voiceStart();
+}
+/* Protokoll für Eltern: was das Tablet wirklich gehört hat */
+let VLOG = []; try { VLOG = JSON.parse(localStorage.getItem('rechenheft-voicelog') || '[]'); } catch (x) {}
+function vlog(t) {
+  const d = new Date(); VLOG.push(pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds()) + '  ' + t);
+  if (VLOG.length > 150) VLOG = VLOG.slice(-150);
+  try { localStorage.setItem('rechenheft-voicelog', JSON.stringify(VLOG)); } catch (x) {}
 }
 
 /* ---------- Einmaleins-Spiel ---------- */
@@ -832,7 +847,7 @@ function startGame() {
     if (!game || view !== 'game') return;
     c--; if (c > 0) { cov.textContent = c; sound('tick'); setTimeout(tickDown, 650); }
     else if (c === 0) { cov.textContent = 'Los!'; setTimeout(tickDown, 500); }
-    else { cov.remove(); voiceStart(); nextProblem(); }
+    else { cov.remove(); nextProblem(); }
   };
   setTimeout(tickDown, 650);
 }
@@ -858,7 +873,7 @@ function nextProblem() {
     const el = performance.now() - game.t0, left = Math.max(0, 1 - el / dur);
     bar.style.transform = `scaleX(${left})`; bar.classList.toggle('late', left < 0.34);
     // Gnadenfrist: hat sie gerade gesprochen, kurz auf die Erkennung warten (höchstens 2,5 s extra)
-    if (el >= dur && !(rec && game.heard && performance.now() - game.heard < 1500 && el < dur + 2500)) return answer(true);
+    if (el >= dur && !(rec && game.heard && performance.now() - game.heard < 1500 && el < dur + 2500) && (vlog('Zeit abgelaufen'), true)) return answer(true);
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
@@ -1254,6 +1269,10 @@ function viewParents() {
     <section class="sheet"><h2 style="font-size:1.3rem;margin-bottom:10px">Schulstoff</h2>
       ${topicRows ? `<div class="tbl"><table class="num"><tr><th>Thema</th><th>Runden</th><th>Bestes</th><th>Zuletzt</th></tr>${topicRows}</table></div>` : '<p>Noch keine Themen geübt.</p>'}
     </section>
+    ${S.settings.voice ? `<section class="sheet"><h2 style="font-size:1.3rem;margin-bottom:6px">Spracheingabe: Was wurde gehört?</h2>
+      <p style="margin:0 0 10px"><small>Die letzten Einträge aus dem Einmaleins-Blitz, neueste unten. Wenn etwas nicht erkannt wird, schick mir diesen Text.</small></p>
+      <pre class="vlog" id="vlog">${esc(VLOG.slice(-60).join('\n') || 'Noch nichts aufgezeichnet.')}</pre>
+      <div class="row" style="justify-content:flex-start"><button class="ghost" data-act="vcopy">Text kopieren</button><button class="ghost" data-act="vclear">Protokoll leeren</button></div></section>` : ''}
     <section class="sheet"><p style="margin-top:0"><small>Der Fortschritt wird nur auf diesem Gerät im Browser gespeichert.</small></p>
       <div id="resetBox"><button class="ghost danger" data-act="reset">Fortschritt löschen</button></div></section>
   </div>`;
@@ -1271,6 +1290,9 @@ function act(el) {
   const a = el.dataset.act;
   if (a === 'home') { voiceStop(); if (game) game.token++; game = null; return viewHome(); }
   if (a === 'play') return startGame();
+  if (a === 'vcopy') { const t = VLOG.join('\n'); const fb = () => { const r = document.createRange(); r.selectNodeContents($('#vlog')); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); };
+    try { navigator.clipboard.writeText(t).then(() => { el.textContent = 'Kopiert'; }, fb); } catch (x) { fb(); } return; }
+  if (a === 'vclear') { VLOG = []; try { localStorage.removeItem('rechenheft-voicelog'); } catch (x) {} return viewParents(); }
   if (a === 'daily') return startDaily();
   if (a === 'topic') return startTopic(el.dataset.id);
   if (a === 'parents') return viewParents();
